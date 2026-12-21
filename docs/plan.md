@@ -1,0 +1,118 @@
+# Hormes v1: data model and milestones
+
+## Context
+Hormes is an offline Android app for daily routines and tasks. It runs in portrait only. Today the repo is a template: Compose, Navigation3 and a sample `DataRepository` / `MainScreen`, with `minSdk = 24`. There is no Room yet. This plan sets the v1 data model, including how repeat rules and completion history are stored. It then splits the work into small milestones that each build and run. The repeat logic and score logic are pure Kotlin with unit tests.
+
+## Decisions from Q&A
+- **Good to Do** items with a schedule get full score tracking, like routines. They never appear in Today.
+- **7-day strip** = the last 7 calendar days. Days with nothing due are greyed.
+- **Today layout**: a one-time tasks section on top (overdue first, then by due date), then routines sorted by score. Completed items move to a "Done today" group until midnight.
+- **Raise minSdk to 26** so we can use `java.time` without desugaring.
+- **Every X days, never completed**: if the entry is still open X days after its due date, mark it missed and open a new entry due that day.
+- **Reminders**: AlarmManager, exact when the user allows it, otherwise a ~10-minute window. One reminder time per task, including X-times-a-day routines.
+- **Editing a rule** keeps the history. The open entry is replaced by the next due date under the new rule, counting from today.
+- **No routines screen**: a routine not due today is reachable only through search. New routines are created from the Today screen's add button.
+
+## Assumptions (call out if wrong)
+- A day starts at local midnight. Dates are stored as local `LocalDate` epoch days, so DST does not matter.
+- **On time** = completed on or before the due date. **Late** = completed after it. A daily routine therefore can't be late: it becomes missed the next day.
+- A routine entry can be completed only once its due date has arrived (no early completion).
+- Anchors: "weekly" uses the weekday you pick (default: the start date's weekday). "Monthly" / "every X months" use a day of the month, with the 31st clamped to the month's last day. "Yearly" uses a month and day, with Feb 29 becoming Feb 28 in non-leap years. Clamping is always done from the original anchor, so dates don't drift (31 → 30 → 30).
+- "X times a day" is always daily.
+- Undo of a routine reverts only its most recent completion. For X times a day, undo takes one off today's count. Delete is a hard delete with an "Undo" snackbar that re-inserts the row.
+- Dependency injection is a manual `AppContainer` in an `Application` subclass. No Hilt.
+
+## Dependencies to approve (CLAUDE.md: ask first)
+- `androidx.room` runtime + ktx + compiler, and the **KSP** Gradle plugin
+- `androidx.room:room-testing` (test), for migration tests
+- **Robolectric** (test only), so the DAO and migration tests run in `testDebugUnitTest`
+
+Not added: WorkManager, Hilt, desugaring, any networking. The pager (`HorizontalPager`) is already part of Compose foundation.
+
+## Data model (Room, schema v1, `exportSchema = true` → `app/schemas/`)
+
+### `tasks`
+| column | type | notes |
+|---|---|---|
+| id | Long PK autoinc | |
+| kind | TEXT enum | `ROUTINE`, `ONE_TIME`, `GOOD_TO_DO` |
+| title, notes | TEXT | `notes` nullable |
+| createdAt | Long (epoch ms) | |
+| dueDate | Long? (epochDay) | ONE_TIME only |
+| completedAt / completedOn | Long? ms / Long? epochDay | ONE_TIME, and GOOD_TO_DO without a schedule |
+| reminderMinute | Int? | minute of the day, 0–1439 |
+| **rule_type** | TEXT? enum | `DAILY`, `TIMES_PER_DAY`, `WEEKDAYS`, `WEEKLY`, `EVERY_N_DAYS`, `MONTHLY`, `EVERY_N_MONTHS`, `YEARLY`; null = no repeat |
+| rule_interval | Int | the "X" for times per day, every X days and every X months; otherwise 1 |
+| rule_weekdays | Int | bitmask, Mon = bit 0 … Sun = bit 6 (WEEKDAYS; WEEKLY uses one bit) |
+| rule_dayOfMonth | Int? | 1–31 (MONTHLY, EVERY_N_MONTHS, YEARLY) |
+| rule_month | Int? | 1–12 (YEARLY) |
+| rule_anchorDate | Long (epochDay) | start date, reset to today when the rule is edited; the month count for EVERY_N_MONTHS runs from here |
+
+The rule columns are stored through `@Embedded(prefix = "rule_") RepeatRuleEntity` and map to a sealed `RepeatRule` domain type. Validation happens in the domain layer: every rule type requires its own fields.
+
+### `occurrences`: completion history and the open entry
+| column | type | notes |
+|---|---|---|
+| id | Long PK | |
+| taskId | Long FK → tasks, CASCADE | indexed |
+| dueDate | Long (epochDay) | unique (taskId, dueDate) |
+| status | TEXT enum | `OPEN`, `ON_TIME`, `LATE`, `MISSED`, `CLOSED` (CLOSED is for an ended X-times-a-day day) |
+| doneCount | Int | 0/1, or the count for X times a day |
+| requiredCount | Int | 1, or a copy of X at creation (so editing X doesn't rewrite history) |
+| completedAt / completedOn | Long? | when the entry was completed |
+
+**Invariant:** at most one `OPEN` row per task. The repository checks it, and the tests assert it.
+History, the score and the 7-day strip are all derived from this table. Nothing derived is stored.
+
+### Pure domain (no Android), `domain/`
+- `RepeatRule.nextDueAfter(date)` / `firstDueOnOrAfter(date)`: the fixed-calendar math with clamping.
+- `Reconciler.reconcile(task, occurrences, today): List<Change>`: a pure function. It closes past entries (MISSED / CLOSED), backfills a MISSED row for every due date skipped while the app was closed (capped at 366), and makes sure the correct OPEN entry exists. EVERY_N_DAYS follows its own rule: next due = completion date + X, and an entry still open at due + X becomes missed with a new entry due that day.
+- `ScoreCalculator.score(occurrences, today): Double?`: null means "New".
+- `WeekStrip.cells(rule, occurrences, today)`: 7 cells, each `NotDue`, `OnTime`, `Late`, `Missed`, `Partial(x/n)` or `Pending`.
+- `TodayProgress` = Σ (done fraction) / (number of items due today).
+- `Clock` is injected everywhere, so tests can fix today's date.
+
+`Reconciler` runs on app start, on the lifecycle `ON_START` event, on a midnight tick while the app is open, after any edit, and in the reminder receiver. Its output is deterministic from the dates, so no background job is needed.
+
+## Milestones (each one: `./gradlew assembleDebug testDebugUnitTest lintDebug` passes; UI ones also get an emulator screenshot)
+
+**M0 Scaffold.** Set minSdk to 26, lock portrait, and add the approved dependencies. Add `HormesApp` + `AppContainer`, replace the sample `MainScreen` / `DataRepository` with a 3-page `HorizontalPager` (Today / One-time / Good to Do, with a tab row), and update or remove the template tests.
+*Accept:* the app launches and you can swipe between 3 empty pages. The manifest has no INTERNET permission.
+
+**M1 Repeat rules (pure).** Add `RepeatRule` + the due-date math.
+*Tests:* daily; Mon/Wed/Fri from Sat → Mon; weekly anchor; monthly on the 31st → Jan 31, Feb 28, Feb 29 (2028), Mar 31, Apr 30 with no drift; every 2 months from Dec 31 → Feb 28/29; yearly Feb 29 → Feb 28 in 2027 and Feb 29 in 2028; every-X validation (X ≥ 1).
+
+**M2 Reconciler + score + strip (pure).**
+*Reconciler tests:* daily routine left undone → missed the next day and a new open entry; app closed 10 days → 9 MISSED + 1 OPEN; weekly due Mon, done Wed → LATE, next due the following Mon (not Wed + 7); every 3 days done on time on day 0 → due day 3; done late on day 5 → due day 8; never done → missed on day 6 and a new entry due day 6; 3 times a day with 2/3 yesterday → CLOSED 2/3, today 0/3; editing a rule replaces the open entry and keeps history; a one-OPEN-per-task property test over random rules and dates.
+*Score tests:* no history → null ("New"); [1, 1, 1] → 1.0; on time, late, missed → 0.5; only the last 7 count; today's open entry is excluded, today's completed entry is included; an overdue open entry counts 0; X/day 2/3 → 0.667 and 4/3 capped at 1; today's partial X/day excluded until the count reaches X or the day ends. Sorting: New first, then score ascending, then title.
+*Strip / progress tests:* a weekly routine shows 6 NotDue + 1 cell; progress counts X/day partials.
+
+**M3 Persistence.** Add entities, DAOs (Flow queries), `HormesDatabase` v1 with an exported schema, and `TaskRepository` (create, update, delete, complete, undo; applies Reconciler changes in one transaction).
+*Tests (Robolectric, in-memory):* CRUD; the cascade delete; the OPEN invariant; complete then undo round-trips; the open-schema test with `MigrationTestHelper` (sets up the harness for future migrations).
+
+**M4 One-time tasks screen.** List (open first, sorted by due date; completed ones collapsed), editor sheet (title, notes, optional due date, optional reminder time), complete/undo checkbox, swipe or menu delete with an undo snackbar.
+*Accept:* a task due today or overdue also appears in Today's top section. Screenshot.
+
+**M5 Routines in Today.** Routine editor with a repeat-rule picker for all 8 types. Today screen: progress header, one-time section, routines sorted by score with a "New" badge, 7-day strip, X/day counter (tap +1, long-press undo), overdue label, "Done today" group, add button (routine or one-time).
+*Accept:* screenshot with mixed states. Changing the device date (or using a debug clock override) rolls the entries over correctly.
+
+**M6 Good to Do screen.** List with an optional schedule. Unscheduled items are a plain done/undone toggle. Scheduled items show their score, the strip and the next due date, and are confirmed to never show in Today.
+
+**M7 Search.** A search bar on the pager's top bar that queries the titles and notes of all task kinds (`LIKE` over Room, Flow), groups results by list, and opens the editor on tap. This is the only way to reach routines not due today.
+
+**M8 Reminders (AlarmManager).** *Why AlarmManager:* reminders must fire at a specific minute, and WorkManager is built for deferrable work that may run 15+ minutes late. AlarmManager is also part of the framework, so no new dependency.
+One alarm per task, set for the next time it is due and still undone. Use `setExactAndAllowWhileIdle` when `canScheduleExactAlarms()`, otherwise `setWindow` with a 10-minute window. Permissions: `POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`, `RECEIVE_BOOT_COMPLETED`. The receiver reconciles first, skips the notification if the task is done, posts it, then schedules the next one. Everything is rescheduled on boot, on time or time-zone change, and on app start (Auto Backup restores don't carry alarms).
+*Tests:* a pure `nextReminderAt(task, open, now)` (one-time without a due date → null; routine done today → next due date; X/day done < X → today). Manual check: post a notification on the emulator.
+
+**M9 Backup + hardening.** Configure `backup_rules.xml` / `data_extraction_rules.xml` to include the Room database (the template files are commented out today) and exclude nothing else. Midnight tick while the app is open. Empty states. Final lint pass.
+*Accept:* `adb shell bmgr backupnow` then restore brings tasks back (manual).
+
+## Critical files
+- `app/build.gradle.kts`, `gradle/libs.versions.toml`, `app/src/main/AndroidManifest.xml`, `app/src/main/res/xml/{backup_rules,data_extraction_rules}.xml`
+- Replace: `data/DataRepository.kt`, `ui/main/MainScreen*.kt`, `Navigation.kt` (keep Navigation3 for editor/search destinations)
+- New: `domain/` (RepeatRule, Reconciler, ScoreCalculator, WeekStrip), `data/db/` (entities, DAOs, HormesDatabase), `data/TaskRepository.kt`, `reminders/`, `ui/{today,onetime,goodtodo,search,editor}/`
+
+## Verification
+- Each milestone: `./gradlew assembleDebug testDebugUnitTest lintDebug`.
+- UI milestones: install on the emulator and check a screenshot (android CLI skill).
+- Date-dependent behaviour: covered by pure tests with a fixed `Clock`, plus a debug-only clock override to check rollover on the emulator.
