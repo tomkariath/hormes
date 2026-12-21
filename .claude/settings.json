@@ -1,0 +1,19 @@
+{
+    "permissions": {
+        "allow": [
+            "Bash(./gradlew assembleDebug *)",
+            "Bash(./gradlew testDebugUnitTest *)",
+            "Bash(./gradlew lintDebug *)",
+            "Bash(git diff *)",
+            "Bash(git status *)"
+        ],
+        "ask": [
+            "Bash(git push *)"
+        ],
+        "deny": [
+            "Read(*.jks)",
+            "Read(*.keystore)",
+            "Read(keystore.properties)"
+        ]
+    }
+}
