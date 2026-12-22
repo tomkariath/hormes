@@ -1,105 +1,84 @@
 package com.example.hormestaskmanager.ui.main
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation3.runtime.NavKey
 import com.example.hormestaskmanager.R
-import com.example.hormestaskmanager.data.DefaultDataRepository
 import com.example.hormestaskmanager.ui.theme.HormesTaskManagerTheme
+import kotlinx.coroutines.launch
 
-@Composable
-fun MainScreen(
-  onItemClick: (NavKey) -> Unit,
-  modifier: Modifier = Modifier,
-  viewModel: MainScreenViewModel = viewModel { MainScreenViewModel(DefaultDataRepository()) },
-) {
-  val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-  when (val state = uiState) {
-    MainScreenUiState.Loading -> {
-      Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-      ) {
-        CircularProgressIndicator()
-      }
-    }
-    is MainScreenUiState.Success -> {
-      MainScreen(data = state.data, modifier = modifier)
-    }
-    is MainScreenUiState.Error -> {
-      Text("Error loading data: ${state.throwable.message}")
-    }
-  }
+/** The three swipeable lists. Their content arrives in M4–M6. */
+enum class MainPage(@StringRes val title: Int, @StringRes val empty: Int) {
+  TODAY(R.string.tab_today, R.string.empty_today),
+  ONE_TIME(R.string.tab_one_time, R.string.empty_one_time),
+  GOOD_TO_DO(R.string.tab_good_to_do, R.string.empty_good_to_do),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MainScreen(data: List<String>, modifier: Modifier = Modifier) {
+fun MainScreen(modifier: Modifier = Modifier) {
+  val pages = MainPage.entries
+  val pagerState = rememberPagerState { pages.size }
+  val scope = rememberCoroutineScope()
+
   Scaffold(
     modifier = modifier,
     topBar = {
-      CenterAlignedTopAppBar(
-        title = { Text(stringResource(R.string.app_name)) },
-        colors = TopAppBarDefaults.topAppBarColors(
-          containerColor = MaterialTheme.colorScheme.primaryContainer,
-          titleContentColor = MaterialTheme.colorScheme.primary
+      Column {
+        CenterAlignedTopAppBar(
+          title = { Text(stringResource(R.string.app_name)) },
+          colors =
+            TopAppBarDefaults.topAppBarColors(
+              containerColor = MaterialTheme.colorScheme.primaryContainer,
+              titleContentColor = MaterialTheme.colorScheme.primary,
+            ),
         )
-      )
-    }
-  ) { innerPadding ->
-
-    // App Content
-
-    Column(
-      modifier = Modifier.padding(innerPadding),
-      verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-      data.forEach { Greeting(it) }
-      Button(
-        modifier = Modifier.padding(24.dp, 24.dp),
-        onClick = { /* Button clicked */ }
-      ) {
-        Text("OK")
+        PrimaryTabRow(selectedTabIndex = pagerState.currentPage) {
+          pages.forEachIndexed { index, page ->
+            Tab(
+              selected = pagerState.currentPage == index,
+              onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+              text = { Text(stringResource(page.title)) },
+            )
+          }
+        }
       }
-
-      // TODO: Extend app UI with more Jetpack Compose UI elements here
-
+    },
+  ) { innerPadding ->
+    HorizontalPager(state = pagerState, modifier = Modifier.padding(innerPadding).fillMaxSize()) {
+      index ->
+      EmptyPage(pages[index])
     }
   }
 }
 
 @Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-  Text(
-    text = "Hello $name !",
-    modifier = modifier.padding(16.dp, 16.dp),
-    style = MaterialTheme.typography.bodyLarge
-  )
+private fun EmptyPage(page: MainPage) {
+  Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Text(stringResource(page.empty), style = MaterialTheme.typography.bodyLarge)
+  }
 }
 
 @Preview(showBackground = true, showSystemUi = true)
 @Composable
-fun MainScreenPreview() {
-  HormesTaskManagerTheme { MainScreen(listOf("Android")) }
+private fun MainScreenPreview() {
+  HormesTaskManagerTheme { MainScreen() }
 }
-

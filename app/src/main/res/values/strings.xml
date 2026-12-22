@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">Hormes Task Manager</string>
+    <string name="tab_today">Today</string>
+    <string name="tab_one_time">One-time</string>
+    <string name="tab_good_to_do">Good to Do</string>
+    <string name="empty_today">Nothing due today</string>
+    <string name="empty_one_time">No one-time tasks yet</string>
+    <string name="empty_good_to_do">No Good to Do items yet</string>
 </resources>

@@ -3,24 +3,32 @@ package com.example.hormestaskmanager.ui.main
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
-/** UI tests for [com.example.hormestaskmanager.ui.main.MainScreen]. */
+/** UI tests for [MainScreen]. */
 class MainScreenTest {
 
   @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
   @Before
   fun setup() {
-    composeTestRule.setContent { MainScreen(FAKE_DATA) }
+    composeTestRule.setContent { MainScreen() }
   }
 
   @Test
-  fun firstItem_exists() {
-    FAKE_DATA.forEach { composeTestRule.onNodeWithText("Hello $it!").assertExists() }
+  fun showsThreeTabs_andTodayFirst() {
+    composeTestRule.onNodeWithText("Today").assertExists()
+    composeTestRule.onNodeWithText("One-time").assertExists()
+    composeTestRule.onNodeWithText("Good to Do").assertExists()
+    composeTestRule.onNodeWithText("Nothing due today").assertExists()
+  }
+
+  @Test
+  fun tappingTab_showsItsPage() {
+    composeTestRule.onNodeWithText("Good to Do").performClick()
+    composeTestRule.onNodeWithText("No Good to Do items yet").assertExists()
   }
 }
-
-private val FAKE_DATA = listOf("Sample1", "Sample2", "Sample3")
