@@ -1,0 +1,132 @@
+package com.example.hormestaskmanager.domain
+
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.Month
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
+
+/**
+ * How a routine repeats. Pure calendar math, no Android.
+ *
+ * Fixed-calendar rules always clamp from their original anchor (the day of the month, or the month
+ * and day), so dates never drift: a monthly rule on the 31st gives Jan 31, Feb 28, Mar 31.
+ *
+ * Each rule checks its own fields when it is built and throws [IllegalArgumentException] if they
+ * are invalid.
+ */
+sealed interface RepeatRule {
+
+  /** The first due date on or after [date]. Returns [date] itself if it is a due date. */
+  fun firstDueOnOrAfter(date: LocalDate): LocalDate
+
+  /**
+   * The next due date strictly after [date]. For [EveryNDays], [date] is the date to count from
+   * (the completion date, or the due date when the entry is missed).
+   */
+  fun nextDueAfter(date: LocalDate): LocalDate = firstDueOnOrAfter(date.plusDays(1))
+
+  data object Daily : RepeatRule {
+    override fun firstDueOnOrAfter(date: LocalDate): LocalDate = date
+  }
+
+  /** Due every day, done [times] times. */
+  data class TimesPerDay(val times: Int) : RepeatRule {
+    init {
+      require(times >= 1) { "times must be at least 1, was $times" }
+    }
+
+    override fun firstDueOnOrAfter(date: LocalDate): LocalDate = date
+  }
+
+  /** Due on each of [days], for example Mon/Wed/Fri. */
+  data class Weekdays(val days: Set<DayOfWeek>) : RepeatRule {
+    init {
+      require(days.isNotEmpty()) { "pick at least one weekday" }
+    }
+
+    override fun firstDueOnOrAfter(date: LocalDate): LocalDate =
+      generateSequence(date) { it.plusDays(1) }.first { it.dayOfWeek in days }
+  }
+
+  /** Due once a week on [day]. */
+  data class Weekly(val day: DayOfWeek) : RepeatRule {
+    override fun firstDueOnOrAfter(date: LocalDate): LocalDate =
+      date.with(TemporalAdjusters.nextOrSame(day))
+  }
+
+  /**
+   * Due [days] days after the date it is counted from. The reconciler counts from the completion
+   * date, so here [firstDueOnOrAfter] is the date itself and [nextDueAfter] adds [days].
+   */
+  data class EveryNDays(val days: Int) : RepeatRule {
+    init {
+      require(days >= 1) { "days must be at least 1, was $days" }
+    }
+
+    override fun firstDueOnOrAfter(date: LocalDate): LocalDate = date
+
+    override fun nextDueAfter(date: LocalDate): LocalDate = date.plusDays(days.toLong())
+  }
+
+  /** Due on [dayOfMonth] each month, or the month's last day if it is shorter. */
+  data class Monthly(val dayOfMonth: Int) : RepeatRule {
+    init {
+      requireDayOfMonth(dayOfMonth)
+    }
+
+    override fun firstDueOnOrAfter(date: LocalDate): LocalDate {
+      val month = YearMonth.from(date)
+      val candidate = month.clampedDay(dayOfMonth)
+      return if (candidate >= date) candidate else month.plusMonths(1).clampedDay(dayOfMonth)
+    }
+  }
+
+  /**
+   * Due on [dayOfMonth] every [months] months. The month count starts at [anchor]'s month (the
+   * start date), and no due date falls before [anchor].
+   */
+  data class EveryNMonths(val months: Int, val dayOfMonth: Int, val anchor: LocalDate) :
+    RepeatRule {
+    init {
+      require(months >= 1) { "months must be at least 1, was $months" }
+      requireDayOfMonth(dayOfMonth)
+    }
+
+    private val anchorMonth: YearMonth = YearMonth.from(anchor)
+
+    private fun dueInPeriod(k: Long): LocalDate =
+      anchorMonth.plusMonths(k * months).clampedDay(dayOfMonth)
+
+    override fun firstDueOnOrAfter(date: LocalDate): LocalDate {
+      val from = maxOf(date, anchor)
+      val monthsFromAnchor = ChronoUnit.MONTHS.between(anchorMonth, YearMonth.from(from))
+      var k = Math.floorDiv(monthsFromAnchor, months.toLong())
+      while (dueInPeriod(k) < from) k++
+      return dueInPeriod(k)
+    }
+  }
+
+  /** Due once a year on [month] / [dayOfMonth]. Feb 29 falls on Feb 28 in non-leap years. */
+  data class Yearly(val month: Month, val dayOfMonth: Int) : RepeatRule {
+    init {
+      require(dayOfMonth in 1..month.maxLength()) {
+        "dayOfMonth must be in 1..${month.maxLength()} for $month, was $dayOfMonth"
+      }
+    }
+
+    override fun firstDueOnOrAfter(date: LocalDate): LocalDate {
+      val candidate = YearMonth.of(date.year, month).clampedDay(dayOfMonth)
+      return if (candidate >= date) candidate
+      else YearMonth.of(date.year + 1, month).clampedDay(dayOfMonth)
+    }
+  }
+}
+
+private fun requireDayOfMonth(dayOfMonth: Int) {
+  require(dayOfMonth in 1..31) { "dayOfMonth must be in 1..31, was $dayOfMonth" }
+}
+
+/** [day] in this month, or the month's last day if the month is shorter. */
+private fun YearMonth.clampedDay(day: Int): LocalDate = atDay(minOf(day, lengthOfMonth()))

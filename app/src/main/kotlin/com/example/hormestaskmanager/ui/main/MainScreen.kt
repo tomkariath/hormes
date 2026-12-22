@@ -48,7 +48,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
           colors =
             TopAppBarDefaults.topAppBarColors(
               containerColor = MaterialTheme.colorScheme.primaryContainer,
-              titleContentColor = MaterialTheme.colorScheme.primary,
+              titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ),
         )
         PrimaryTabRow(selectedTabIndex = pagerState.currentPage) {
