@@ -18,8 +18,9 @@ import androidx.compose.ui.unit.dp
 import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.ui.EmptyMessage
-import com.example.hormestaskmanager.ui.OneTimeTaskRow
+import com.example.hormestaskmanager.ui.RoutineRow
 import com.example.hormestaskmanager.ui.SectionHeader
+import com.example.hormestaskmanager.ui.SimpleTaskRow
 import com.example.hormestaskmanager.ui.main.MainUiState
 import com.example.hormestaskmanager.ui.main.RoutineItem
 import kotlin.math.roundToInt
@@ -38,7 +39,7 @@ fun TodayPage(
     return
   }
   val oneTimeRow: @Composable (Task, Modifier) -> Unit = { task, rowModifier ->
-    OneTimeTaskRow(
+    SimpleTaskRow(
       task = task,
       today = state.today,
       onDoneChange = { onDoneChange(task.id, it) },

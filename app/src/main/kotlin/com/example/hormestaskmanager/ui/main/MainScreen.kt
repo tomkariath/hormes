@@ -40,9 +40,9 @@ import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.domain.TaskKind
 import com.example.hormestaskmanager.domain.TaskWithHistory
-import com.example.hormestaskmanager.ui.EmptyMessage
 import com.example.hormestaskmanager.ui.editor.TaskEditorSheet
 import com.example.hormestaskmanager.ui.formatter
+import com.example.hormestaskmanager.ui.goodtodo.GoodToDoPage
 import com.example.hormestaskmanager.ui.onetime.OneTimePage
 import com.example.hormestaskmanager.ui.theme.HormesTaskManagerTheme
 import com.example.hormestaskmanager.ui.today.TodayPage
@@ -50,7 +50,7 @@ import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
-/** The three swipeable lists. Good to Do gets its content in M6. */
+/** The three swipeable lists. */
 enum class MainPage(@param:StringRes val title: Int) {
   TODAY(R.string.tab_today),
   ONE_TIME(R.string.tab_one_time),
@@ -60,6 +60,7 @@ enum class MainPage(@param:StringRes val title: Int) {
 /** What the editor uses instead of an id for a new task. Stored ids start at 1. */
 private const val NEW_ONE_TIME = 0L
 private const val NEW_IN_TODAY = -1L
+private const val NEW_GOOD_TO_DO = -2L
 
 @Composable
 fun MainScreen(
@@ -74,7 +75,7 @@ fun MainScreen(
 
   val deletedMessage = stringResource(R.string.task_deleted)
   val undo = stringResource(R.string.undo)
-  val nextDueMessage = stringResource(R.string.next_due)
+  val nextDueMessage = stringResource(R.string.saved_next_due)
   val dateFormatter = formatter("EEEdMMMyyyy")
   LaunchedEffect(viewModel) {
     viewModel.messages.collect { message ->
@@ -95,7 +96,14 @@ fun MainScreen(
     snackbarHostState = snackbarHostState,
     onDoneChange = viewModel::setDone,
     onTaskClick = { editing = it },
-    onAddClick = { page -> editing = if (page == MainPage.TODAY) NEW_IN_TODAY else NEW_ONE_TIME },
+    onAddClick = { page ->
+      editing =
+        when (page) {
+          MainPage.TODAY -> NEW_IN_TODAY
+          MainPage.ONE_TIME -> NEW_ONE_TIME
+          MainPage.GOOD_TO_DO -> NEW_GOOD_TO_DO
+        }
+    },
     modifier = modifier,
   )
 
@@ -103,12 +111,19 @@ fun MainScreen(
   val editingId = editing
   if (current != null && editingId != null) {
     val task = current.findTask(editingId)
-    val isNew = editingId == NEW_ONE_TIME || editingId == NEW_IN_TODAY
-    if (isNew || task != null) {
+    val newKind =
+      when (editingId) {
+        NEW_IN_TODAY -> TaskKind.ROUTINE
+        NEW_ONE_TIME -> TaskKind.ONE_TIME
+        NEW_GOOD_TO_DO -> TaskKind.GOOD_TO_DO
+        else -> null
+      }
+    val kind = task?.kind ?: newKind
+    if (kind != null) {
       TaskEditorSheet(
         task = task,
         today = current.today,
-        newInToday = editingId == NEW_IN_TODAY,
+        initialKind = kind,
         onSave = { draft, startDate -> viewModel.save(task?.id, draft, startDate) },
         onDelete = { viewModel.delete(editingId) },
         onDismiss = { editing = null },
@@ -155,11 +170,8 @@ private fun MainContent(
       }
     },
     floatingActionButton = {
-      val page = pages[pagerState.currentPage]
-      if (page != MainPage.GOOD_TO_DO) {
-        FloatingActionButton(onClick = { onAddClick(page) }) {
-          Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_task))
-        }
+      FloatingActionButton(onClick = { onAddClick(pages[pagerState.currentPage]) }) {
+        Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_task))
       }
     },
     snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -171,7 +183,7 @@ private fun MainContent(
         when (pages[index]) {
           MainPage.TODAY -> TodayPage(state, onDoneChange, onTaskClick)
           MainPage.ONE_TIME -> OneTimePage(state, onDoneChange, onTaskClick)
-          MainPage.GOOD_TO_DO -> EmptyMessage(stringResource(R.string.empty_good_to_do))
+          MainPage.GOOD_TO_DO -> GoodToDoPage(state, onDoneChange, onTaskClick)
         }
       }
     }

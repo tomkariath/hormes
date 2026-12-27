@@ -130,4 +130,27 @@ class MainScreenTest {
     rule.waitUntilAtLeastOneExists(hasText("Saved. Next due", substring = true), 5_000)
     rule.onNodeWithText("Nothing due today").assertExists()
   }
+
+  @Test
+  fun goodToDo_canGainASchedule_andStaysOutOfToday() {
+    rule.onNodeWithText("Good to Do").performClick()
+    waitForText("No Good to Do items yet")
+    rule.onNodeWithContentDescription("Add task").performClick()
+    rule.onNodeWithText("Title").performTextInput("Stretch")
+    rule.onNodeWithText("Save").performClick()
+    waitForText("Stretch")
+    rule.onNodeWithContentDescription("Stretch").performClick()
+    waitForText("Completed (1)")
+    rule.onNodeWithText("Completed (1)").performClick()
+
+    rule.onNodeWithText("Stretch").performClick()
+    rule.onNodeWithText("Repeat on a schedule").performClick()
+    rule.onNodeWithText("Save").performScrollTo().performClick()
+    waitForText("New")
+    rule.onNodeWithContentDescription("Stretch").performClick()
+    waitForText("Next due: Tomorrow")
+
+    rule.onNodeWithText("Today").performClick()
+    waitForText("Nothing due today")
+  }
 }

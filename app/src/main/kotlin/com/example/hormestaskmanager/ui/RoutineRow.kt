@@ -1,4 +1,4 @@
-package com.example.hormestaskmanager.ui.today
+package com.example.hormestaskmanager.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,15 +36,15 @@ import com.example.hormestaskmanager.domain.DayCell
 import com.example.hormestaskmanager.domain.DayState
 import com.example.hormestaskmanager.domain.OccurrenceStatus
 import com.example.hormestaskmanager.domain.RepeatRule
-import com.example.hormestaskmanager.ui.dateText
 import com.example.hormestaskmanager.ui.main.RoutineItem
-import com.example.hormestaskmanager.ui.ruleText
-import com.example.hormestaskmanager.ui.timeText
 import java.time.LocalDate
 import java.time.format.TextStyle
 import kotlin.math.roundToInt
 
-/** A routine: a checkbox or counter, its rule or overdue date, the last 7 days and its score. */
+/**
+ * A repeating task: a checkbox or counter, its rule or overdue date, the last 7 days and its score.
+ * It can't be completed before it is due.
+ */
 @Composable
 fun RoutineRow(
   item: RoutineItem,
@@ -52,8 +52,10 @@ fun RoutineRow(
   onDoneChange: (Boolean) -> Unit,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
+  showNextDue: Boolean = false,
 ) {
   val title = item.task.title
+  val canChange = item.entry.dueDate <= today
   ListItem(
     modifier = modifier.clickable(onClick = onClick),
     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -63,6 +65,7 @@ fun RoutineRow(
           title = title,
           done = item.entry.doneCount,
           required = item.entry.requiredCount,
+          enabled = canChange,
           onAdd = { onDoneChange(true) },
           onUndo = { onDoneChange(false) },
         )
@@ -70,6 +73,7 @@ fun RoutineRow(
         Checkbox(
           checked = item.done,
           onCheckedChange = onDoneChange,
+          enabled = canChange,
           modifier = Modifier.semantics { contentDescription = title },
         )
       }
@@ -91,6 +95,9 @@ fun RoutineRow(
             if (overdue) MaterialTheme.colorScheme.error
             else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (showNextDue && item.nextDue != null) {
+          Text(stringResource(R.string.next_due, dateText(item.nextDue, today)))
+        }
         WeekStripRow(item.strip)
       }
     },
@@ -104,6 +111,7 @@ private fun Counter(
   title: String,
   done: Int,
   required: Int,
+  enabled: Boolean,
   onAdd: () -> Unit,
   onUndo: () -> Unit,
 ) {
@@ -115,6 +123,7 @@ private fun Counter(
       Modifier.size(48.dp)
         .clip(CircleShape)
         .combinedClickable(
+          enabled = enabled,
           role = Role.Button,
           onClickLabel = stringResource(R.string.counter_add),
           onLongClickLabel = stringResource(R.string.counter_undo),

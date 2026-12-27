@@ -114,4 +114,37 @@ class MainUiStateTest {
     assertEquals(listOf("Done", "Walk"), state.doneRoutines.map { it.task.title })
     assertEquals((1 + 1.0 / 3 + 1 + 0) / 4, state.progress!!, 1e-9)
   }
+
+  @Test
+  fun goodToDo_isGrouped_andNeverInToday() {
+    fun good(id: Long, title: String, vararg entries: Occurrence, rule: RepeatRule = RepeatRule.Daily) =
+      routine(id, title, *entries, rule = rule).let {
+        it.copy(task = it.task.copy(kind = TaskKind.GOOD_TO_DO))
+      }
+    val doneToday = Occurrence(today, ON_TIME, 1, completedOn = today)
+    val twice = RepeatRule.TimesPerDay(2)
+    val state =
+      mainUiState(
+        listOf(
+          good(1, "Next week", Occurrence(today.plusDays(7))),
+          good(2, "Done", doneToday, Occurrence(today.plusDays(3))),
+          good(3, "Counted", Occurrence(today, doneCount = 2, requiredCount = 2), rule = twice),
+          good(4, "Overdue", Occurrence(today.minusDays(1))),
+          good(5, "Due", Occurrence(today)),
+          TaskWithHistory(task(6, null, kind = TaskKind.GOOD_TO_DO), emptyList()),
+          TaskWithHistory(task(7, null, 0, kind = TaskKind.GOOD_TO_DO), emptyList()),
+        ),
+        today,
+      )
+    val goodToDo = state.goodToDo
+    assertEquals(listOf("Due", "Overdue"), goodToDo.due.map { it.task.title })
+    assertEquals(listOf(6L), goodToDo.open.ids())
+    assertEquals(listOf("Counted", "Done", "Next week"), goodToDo.comingUp.map { it.task.title })
+    assertEquals(listOf(null, today.plusDays(3), today.plusDays(7)), goodToDo.comingUp.map { it.nextDue })
+    assertEquals(listOf(7L), goodToDo.completed.ids())
+
+    assertNull(state.progress)
+    assertEquals(0, state.todayRoutines.size + state.doneRoutines.size + state.doneToday.size)
+    assertEquals(0, state.openOneTime.size + state.completedOneTime.size)
+  }
 }

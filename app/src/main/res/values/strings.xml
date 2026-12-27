@@ -9,6 +9,7 @@
 
     <string name="section_one_time">One-time tasks</string>
     <string name="section_routines">Routines</string>
+    <string name="section_coming_up">Coming up</string>
     <string name="section_done_today">Done today</string>
     <string name="section_completed">Completed (%1$d)</string>
     <string name="expand">Show completed tasks</string>
@@ -38,10 +39,12 @@
     <string name="cancel">Cancel</string>
     <string name="undo">Undo</string>
     <string name="task_deleted">Task deleted</string>
-    <string name="next_due">Saved. Next due %1$s</string>
+    <string name="next_due">Next due: %1$s</string>
+    <string name="saved_next_due">Saved. Next due %1$s</string>
 
     <string name="kind_routine">Routine</string>
     <string name="kind_one_time">One-time</string>
+    <string name="field_schedule">Repeat on a schedule</string>
     <string name="field_repeat">Repeat</string>
     <string name="field_start_date">Starts</string>
     <string name="field_times_per_day">Times a day</string>

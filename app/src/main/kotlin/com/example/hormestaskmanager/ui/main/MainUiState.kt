@@ -12,7 +12,10 @@ import com.example.hormestaskmanager.domain.WeekStrip
 import com.example.hormestaskmanager.domain.isInToday
 import java.time.LocalDate
 
-/** A routine in Today, with the entry that is due or was completed today. */
+/**
+ * A repeating task with the entry to show: the one that is due or was completed today, or else the
+ * next one.
+ */
 data class RoutineItem(
   val task: Task,
   val rule: RepeatRule,
@@ -20,10 +23,27 @@ data class RoutineItem(
   /** Null for a new routine. */
   val score: Double?,
   val strip: List<DayCell>,
+  /** When it is due again, if that is after today. */
+  val nextDue: LocalDate?,
 ) {
   /** An X-times-a-day entry stays open all day, so its count decides. */
   val done: Boolean
     get() = entry.doneCount >= entry.requiredCount
+}
+
+/** Good to Do items. They are never part of Today. */
+data class GoodToDoState(
+  /** Scheduled items that are due or overdue: new ones first, then the lowest score. */
+  val due: List<RoutineItem>,
+  /** Open items without a schedule, oldest first. */
+  val open: List<Task>,
+  /** Scheduled items that are done for today or not due yet, by next due date. */
+  val comingUp: List<RoutineItem>,
+  /** Completed items without a schedule, latest first. */
+  val completed: List<Task>,
+) {
+  val isEmpty: Boolean
+    get() = due.isEmpty() && open.isEmpty() && comingUp.isEmpty() && completed.isEmpty()
 }
 
 data class MainUiState(
@@ -42,6 +62,7 @@ data class MainUiState(
   val openOneTime: List<Task>,
   /** All completed one-time tasks, latest first. */
   val completedOneTime: List<Task>,
+  val goodToDo: GoodToDoState,
   private val allTasks: List<Task>,
 ) {
   fun findTask(id: Long): Task? = allTasks.firstOrNull { it.id == id }
@@ -64,6 +85,7 @@ fun mainUiState(tasks: List<TaskWithHistory>, today: LocalDate): MainUiState {
     tasks
       .filter { it.task.kind == TaskKind.ROUTINE }
       .mapNotNull { it.toRoutineItem(today) }
+      .filter { it.entry.isInToday(today) }
       .sortedWith(ScoreCalculator.order({ it.score }, { it.task.title }))
   val (doneRoutines, todayRoutines) = routines.partition { it.done }
 
@@ -79,19 +101,38 @@ fun mainUiState(tasks: List<TaskWithHistory>, today: LocalDate): MainUiState {
     doneRoutines = doneRoutines,
     openOneTime = openSorted,
     completedOneTime = completedSorted,
+    goodToDo = goodToDoState(tasks.filter { it.task.kind == TaskKind.GOOD_TO_DO }, today),
     allTasks = tasks.map { it.task },
   )
 }
 
-/** Null if the routine isn't in Today. */
+private fun goodToDoState(tasks: List<TaskWithHistory>, today: LocalDate): GoodToDoState {
+  val (scheduled, plain) = tasks.partition { it.task.schedule != null }
+  val (comingUp, due) =
+    scheduled
+      .mapNotNull { it.toRoutineItem(today) }
+      .sortedWith(ScoreCalculator.order({ it.score }, { it.task.title }))
+      .partition { it.done || it.entry.dueDate > today }
+  val (completed, open) = plain.map { it.task }.partition { it.completedAt != null }
+  return GoodToDoState(
+    due = due,
+    open = open.sortedWith(compareBy({ it.createdAt }, { it.id })),
+    // A finished X-times-a-day item has no later entry yet, but it is due again tomorrow.
+    comingUp = comingUp.sortedBy { it.nextDue ?: today.plusDays(1) },
+    completed = completed.sortedByDescending { it.completedAt },
+  )
+}
+
+/** Null if the task has no schedule. */
 private fun TaskWithHistory.toRoutineItem(today: LocalDate): RoutineItem? {
   val rule = task.schedule?.rule ?: return null
-  val entry = occurrences.lastOrNull { it.isInToday(today) } ?: return null
+  val entry = occurrences.lastOrNull { it.isInToday(today) } ?: open ?: return null
   return RoutineItem(
     task = task,
     rule = rule,
     entry = entry,
     score = ScoreCalculator.score(occurrences, today),
     strip = WeekStrip.cells(occurrences, today),
+    nextDue = open?.dueDate?.takeIf { it > today },
   )
 }
