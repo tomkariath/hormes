@@ -56,6 +56,10 @@ val surfaceContainerHighLight = Color(0xFFE6E8EC)
 val surfaceContainerHighestLight = Color(0xFFE0E3E6)
 
 // Dark colors
+/** The title bar is black in both themes. */
+val titleBar = Color(0xFF000000)
+val onTitleBar = Color(0xFFFFFFFF)
+
 val primaryDark = Color(0xFF87CFF9)
 val onPrimaryDark = Color(0xFF00344A)
 val primaryContainerDark = Color(0xFF005C7D)

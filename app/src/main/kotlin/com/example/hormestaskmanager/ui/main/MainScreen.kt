@@ -12,7 +12,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -45,12 +44,15 @@ import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.domain.TaskKind
 import com.example.hormestaskmanager.domain.TaskWithHistory
 import com.example.hormestaskmanager.ui.CountDialog
+import com.example.hormestaskmanager.ui.Section
 import com.example.hormestaskmanager.ui.editor.TaskEditorSheet
 import com.example.hormestaskmanager.ui.formatter
 import com.example.hormestaskmanager.ui.goodtodo.GoodToDoPage
 import com.example.hormestaskmanager.ui.onetime.OneTimePage
 import com.example.hormestaskmanager.ui.search.SearchScreen
 import com.example.hormestaskmanager.ui.theme.HormesTaskManagerTheme
+import com.example.hormestaskmanager.ui.theme.onTitleBar
+import com.example.hormestaskmanager.ui.theme.titleBar
 import com.example.hormestaskmanager.ui.today.TodayPage
 import java.time.Instant
 import java.time.LocalDate
@@ -84,6 +86,8 @@ fun MainScreen(
     if (day.requiredCount > 1) countEdit = item to day
     else viewModel.setDayDone(item, day.date, done = day.state != DayState.Done)
   }
+  // Kept here so that opening search or changing the page keeps the sections as they are.
+  var collapsed by rememberSaveable { mutableStateOf(setOf(Section.ONE_TIME_COMPLETED)) }
   // Kept here so that closing search returns to the same page.
   val pagerState = rememberPagerState { MainPage.entries.size }
 
@@ -161,6 +165,8 @@ fun MainScreen(
       snackbarHostState = snackbarHostState,
       onDoneChange = viewModel::setDone,
       onDayEdit = onDayEdit,
+      collapsed = collapsed,
+      onToggle = { collapsed = if (it in collapsed) collapsed - it else collapsed + it },
       onTaskClick = { editing = it },
       onAddClick = { page ->
         editing =
@@ -222,6 +228,8 @@ private fun MainContent(
   snackbarHostState: SnackbarHostState,
   onDoneChange: (Long, Boolean) -> Unit,
   onDayEdit: (RoutineItem, DayCell) -> Unit,
+  collapsed: Set<Section>,
+  onToggle: (Section) -> Unit,
   onTaskClick: (Long) -> Unit,
   onAddClick: (MainPage) -> Unit,
   onSearchClick: () -> Unit,
@@ -243,9 +251,9 @@ private fun MainContent(
           },
           colors =
             TopAppBarDefaults.topAppBarColors(
-              containerColor = MaterialTheme.colorScheme.primaryContainer,
-              titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-              actionIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+              containerColor = titleBar,
+              titleContentColor = onTitleBar,
+              actionIconContentColor = onTitleBar,
             ),
         )
         PrimaryTabRow(selectedTabIndex = pagerState.currentPage) {
@@ -271,9 +279,9 @@ private fun MainContent(
       // Blank until the first load.
       if (state != null) {
         when (pages[index]) {
-          MainPage.TODAY -> TodayPage(state, onDoneChange, onDayEdit, onTaskClick)
-          MainPage.ONE_TIME -> OneTimePage(state, onDoneChange, onTaskClick)
-          MainPage.GOOD_TO_DO -> GoodToDoPage(state, onDoneChange, onDayEdit, onTaskClick)
+          MainPage.TODAY -> TodayPage(state, onDoneChange, onDayEdit, onTaskClick, collapsed, onToggle)
+          MainPage.ONE_TIME -> OneTimePage(state, onDoneChange, onTaskClick, collapsed, onToggle)
+          MainPage.GOOD_TO_DO -> GoodToDoPage(state, onDoneChange, onDayEdit, onTaskClick, collapsed, onToggle)
         }
       }
     }
@@ -304,6 +312,8 @@ private fun MainScreenPreview() {
       snackbarHostState = SnackbarHostState(),
       onDoneChange = { _, _ -> },
       onDayEdit = { _, _ -> },
+      collapsed = emptySet(),
+      onToggle = {},
       onTaskClick = {},
       onAddClick = {},
       onSearchClick = {},

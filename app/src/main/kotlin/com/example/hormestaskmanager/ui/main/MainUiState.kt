@@ -2,6 +2,7 @@ package com.example.hormestaskmanager.ui.main
 
 import com.example.hormestaskmanager.domain.DayCell
 import com.example.hormestaskmanager.domain.Occurrence
+import com.example.hormestaskmanager.domain.OccurrenceStatus
 import com.example.hormestaskmanager.domain.RecentDays
 import com.example.hormestaskmanager.domain.RepeatRule
 import com.example.hormestaskmanager.domain.ScoreCalculator
@@ -34,10 +35,13 @@ data class RoutineItem(
 
 /** Good to Do items. They repeat like routines but are never part of Today. */
 data class GoodToDoState(
-  /** Due or overdue: new ones first, then the lowest score. */
-  val due: List<RoutineItem>,
-  /** Done for today or not due yet, by next due date. */
-  val comingUp: List<RoutineItem>,
+  /**
+   * Due or overdue items (new ones first, then the lowest score), then those that aren't due yet and
+   * weren't done last time, by due date.
+   */
+  val notCompleted: List<RoutineItem>,
+  /** Done, and not due again yet, by next due date. */
+  val completed: List<RoutineItem>,
 )
 
 data class MainUiState(
@@ -101,17 +105,27 @@ fun mainUiState(tasks: List<TaskWithHistory>, today: LocalDate): MainUiState {
 }
 
 private fun goodToDoState(tasks: List<TaskWithHistory>, today: LocalDate): GoodToDoState {
-  val (comingUp, due) =
+  val (completed, notCompleted) =
     tasks
-      .mapNotNull { it.toRoutineItem(today) }
-      .sortedWith(ScoreCalculator.order({ it.score }, { it.task.title }))
-      .partition { it.done || it.entry.dueDate > today }
+      .mapNotNull { task -> task.toRoutineItem(today)?.let { task to it } }
+      .sortedWith(ScoreCalculator.order({ it.second.score }, { it.second.task.title }))
+      .partition { (task, item) ->
+        item.done || (item.entry.dueDate > today && task.wasDoneLastTime())
+      }
+  // Sorting is stable, so items that are due keep their order by score.
   return GoodToDoState(
-    due = due,
+    notCompleted = notCompleted.map { it.second }.sortedBy { maxOf(it.entry.dueDate, today) },
     // A finished X-times-a-day item has no later entry yet, but it is due again tomorrow.
-    comingUp = comingUp.sortedBy { it.nextDue ?: today.plusDays(1) },
+    completed = completed.map { it.second }.sortedBy { it.nextDue ?: today.plusDays(1) },
   )
 }
+
+/** Whether the latest finished entry was done. False for a task without one. */
+private fun TaskWithHistory.wasDoneLastTime(): Boolean =
+  occurrences
+    .filter { it.status != OccurrenceStatus.OPEN }
+    .maxByOrNull { it.dueDate }
+    ?.let { it.doneCount >= it.requiredCount } ?: false
 
 /** Null if the task has no schedule. */
 internal fun TaskWithHistory.toRoutineItem(today: LocalDate): RoutineItem? {

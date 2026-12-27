@@ -9,6 +9,9 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 - **Choosing the kind**: the editor offers Routine, One-time and Good to Do for a new task on every tab, starting with the tab's own kind (Routine on Today). A routine and a Good to Do item can turn into each other later and keep their history.
 - **Correcting past days**: long-press a past day's mark to switch it between done and not done, or to set the count for X times a day (`DayEditor`). A completion on a day when nothing was due completes the previous missed or overdue entry late, or else is stored as an extra completion due that day. "Every X days" then counts from the corrected date.
 - **Days and dates are optional** for every week, month, few months and year. With one, the task stays on the calendar. Without one (`AfterCompletion`), it is next due a week, month, X months or year after it was last done, like every X days. Stored with the same rule types and an empty day, so there is no schema change.
+- **Theme**: light or dark, following the phone. The title bar is black in both.
+- **Sections** collapse with a tap on their title, which then shows how many items are hidden. All start open except "Completed" on One-time. The state lasts until the app is closed.
+- **Good to Do sections**: "Not completed" and "Completed". A completed item stays there until it is due again. An item that isn't due yet and wasn't done last time is listed last under "Not completed", with its next due date.
 - **Marking done**: long-press a repeating task (again to undo); a tap opens it. One-time tasks keep a checkbox, with the due date on the right.
 - **Today layout**: a one-time tasks section on top (overdue first, then by due date), then routines sorted by score. Completed items move to a "Done today" group until midnight.
 - **Raise minSdk to 26** so we can use `java.time` without desugaring.

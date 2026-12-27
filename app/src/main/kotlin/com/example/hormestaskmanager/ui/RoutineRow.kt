@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -18,25 +17,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.DayCell
 import com.example.hormestaskmanager.domain.DayState
 import com.example.hormestaskmanager.domain.OccurrenceStatus
-import com.example.hormestaskmanager.domain.RecentDays
 import com.example.hormestaskmanager.ui.main.RoutineItem
 import java.time.LocalDate
-import java.time.format.TextStyle
 
-private val DAY_WIDTH = 40.dp
+internal val DAY_WIDTH = 40.dp
 
 /**
  * A repeating task: its name on the left and a mark for each of the last days on the right. A tap
@@ -160,36 +155,6 @@ private fun DayMark(day: DayCell, today: LocalDate, onClick: () -> Unit, onEdit:
           color = colors.outline,
           modifier = Modifier.clearAndSetSemantics {},
         )
-    }
-  }
-}
-
-/** A section title, or nothing if it is null, with a label above each day column. */
-@Composable
-fun DaysHeader(title: String?, today: LocalDate, modifier: Modifier = Modifier) {
-  val locale = LocalConfiguration.current.locales[0]
-  Row(
-    modifier = modifier.fillMaxWidth().padding(end = 8.dp),
-    verticalAlignment = Alignment.Bottom,
-  ) {
-    Box(Modifier.weight(1f)) { if (title != null) SectionHeader(title) }
-    // The rows describe their own days.
-    Row(Modifier.padding(bottom = 4.dp).clearAndSetSemantics {}) {
-      RecentDays.dates(today).forEach { date ->
-        Text(
-          text =
-            if (date == today) stringResource(R.string.due_today)
-            else date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale),
-          style = MaterialTheme.typography.labelSmall,
-          color =
-            if (date == today) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-          textAlign = TextAlign.Center,
-          maxLines = 1,
-          softWrap = false,
-          modifier = Modifier.width(DAY_WIDTH),
-        )
-      }
     }
   }
 }

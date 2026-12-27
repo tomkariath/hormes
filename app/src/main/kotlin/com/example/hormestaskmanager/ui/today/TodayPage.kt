@@ -18,9 +18,9 @@ import androidx.compose.ui.unit.dp
 import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.DayCell
 import com.example.hormestaskmanager.domain.Task
-import com.example.hormestaskmanager.ui.DaysHeader
 import com.example.hormestaskmanager.ui.EmptyMessage
 import com.example.hormestaskmanager.ui.RoutineRow
+import com.example.hormestaskmanager.ui.Section
 import com.example.hormestaskmanager.ui.SectionHeader
 import com.example.hormestaskmanager.ui.SimpleTaskRow
 import com.example.hormestaskmanager.ui.main.MainUiState
@@ -34,6 +34,8 @@ fun TodayPage(
   onDoneChange: (Long, Boolean) -> Unit,
   onDayEdit: (RoutineItem, DayCell) -> Unit,
   onTaskClick: (Long) -> Unit,
+  collapsed: Set<Section>,
+  onToggle: (Section) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   // Null means that nothing is due and nothing was done.
@@ -64,27 +66,51 @@ fun TodayPage(
   LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
     item(key = "progress") { ProgressHeader(state.progress) }
     if (state.todayOneTime.isNotEmpty()) {
-      item(key = "one-time") { SectionHeader(stringResource(R.string.section_one_time)) }
-      items(state.todayOneTime, key = { it.id }) { oneTimeRow(it, Modifier.animateItem()) }
+      item(key = Section.TODAY_ONE_TIME) {
+        SectionHeader(
+          title = stringResource(R.string.section_one_time),
+          count = state.todayOneTime.size,
+          expanded = Section.TODAY_ONE_TIME !in collapsed,
+          onToggle = { onToggle(Section.TODAY_ONE_TIME) },
+          modifier = Modifier.animateItem(),
+        )
+      }
+      if (Section.TODAY_ONE_TIME !in collapsed) {
+        items(state.todayOneTime, key = { it.id }) { oneTimeRow(it, Modifier.animateItem()) }
+      }
     }
     if (state.todayRoutines.isNotEmpty()) {
-      item(key = "routines") {
-        DaysHeader(stringResource(R.string.section_routines), state.today)
+      item(key = Section.TODAY_ROUTINES) {
+        SectionHeader(
+          title = stringResource(R.string.section_routines),
+          count = state.todayRoutines.size,
+          expanded = Section.TODAY_ROUTINES !in collapsed,
+          onToggle = { onToggle(Section.TODAY_ROUTINES) },
+          modifier = Modifier.animateItem(),
+          daysUntil = state.today,
+        )
       }
-      items(state.todayRoutines, key = { it.task.id }) { routineRow(it, Modifier.animateItem()) }
+      if (Section.TODAY_ROUTINES !in collapsed) {
+        items(state.todayRoutines, key = { it.task.id }) { routineRow(it, Modifier.animateItem()) }
+      }
     }
     if (state.doneToday.isNotEmpty() || state.doneRoutines.isNotEmpty()) {
-      item(key = "done") {
-        val title = stringResource(R.string.section_done_today)
-        // The day labels are only needed once.
-        if (state.todayRoutines.isEmpty() && state.doneRoutines.isNotEmpty()) {
-          DaysHeader(title, state.today)
-        } else {
-          SectionHeader(title)
-        }
+      // The day labels are only needed once.
+      val daysShown = state.todayRoutines.isNotEmpty() && Section.TODAY_ROUTINES !in collapsed
+      item(key = Section.TODAY_DONE) {
+        SectionHeader(
+          title = stringResource(R.string.section_done_today),
+          count = state.doneToday.size + state.doneRoutines.size,
+          expanded = Section.TODAY_DONE !in collapsed,
+          onToggle = { onToggle(Section.TODAY_DONE) },
+          modifier = Modifier.animateItem(),
+          daysUntil = state.today.takeIf { state.doneRoutines.isNotEmpty() && !daysShown },
+        )
       }
-      items(state.doneToday, key = { it.id }) { oneTimeRow(it, Modifier.animateItem()) }
-      items(state.doneRoutines, key = { it.task.id }) { routineRow(it, Modifier.animateItem()) }
+      if (Section.TODAY_DONE !in collapsed) {
+        items(state.doneToday, key = { it.id }) { oneTimeRow(it, Modifier.animateItem()) }
+        items(state.doneRoutines, key = { it.task.id }) { routineRow(it, Modifier.animateItem()) }
+      }
     }
   }
 }

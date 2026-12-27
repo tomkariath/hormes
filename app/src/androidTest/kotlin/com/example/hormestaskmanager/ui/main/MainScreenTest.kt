@@ -255,4 +255,35 @@ class MainScreenTest {
     val open = runBlocking { repository.search("kettle").first().single().open!! }
     assertEquals(LocalDate.now(clock).plusMonths(1), open.dueDate)
   }
+
+  @Test
+  fun sections_collapse_andStayCollapsedAfterSearch() {
+    runBlocking {
+      repository.create(TaskDraft(TaskKind.ROUTINE, "Run", rule = RepeatRule.Daily))
+      repository.create(TaskDraft(TaskKind.ONE_TIME, "Pay rent", dueDate = LocalDate.now(clock)))
+    }
+    waitForText("Run")
+    rule.onNodeWithText("Routines").performClick()
+    waitForText("Routines (1)")
+    rule.onNodeWithText("Run").assertDoesNotExist()
+    rule.onNodeWithText("Pay rent").assertExists()
+
+    rule.onNodeWithContentDescription("Search").performClick()
+    rule.onNode(hasSetTextAction()).performTextInput("run")
+    waitForText("Run")
+    rule.onNodeWithContentDescription("Close search").performClick()
+    waitForText("Routines (1)")
+    rule.onNodeWithText("Routines (1)").performClick()
+    waitForText("Run")
+  }
+
+  @Test
+  fun completedOneTimeTasks_startCollapsed() {
+    runBlocking { repository.complete(repository.create(TaskDraft(TaskKind.ONE_TIME, "Post letter"))) }
+    rule.onNodeWithText("One-time").performClick()
+    waitForText("Completed (1)")
+    rule.onNodeWithText("Post letter").assertDoesNotExist()
+    rule.onNodeWithText("Completed (1)").performClick()
+    waitForText("Post letter")
+  }
 }

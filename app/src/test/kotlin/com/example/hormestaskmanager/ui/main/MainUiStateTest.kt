@@ -132,13 +132,26 @@ class MainUiStateTest {
           good(3, "Counted", Occurrence(today, doneCount = 2, requiredCount = 2), rule = twice),
           good(4, "Overdue", Occurrence(today.minusDays(1))),
           good(5, "Due", Occurrence(today)),
+          good(
+            6,
+            "Done last week",
+            Occurrence(today.minusDays(6), ON_TIME, 1, completedOn = today.minusDays(6)),
+            Occurrence(today.plusDays(1)),
+          ),
+          good(7, "Missed", Occurrence(today.minusDays(2), MISSED), Occurrence(today.plusDays(5))),
         ),
         today,
       )
     val goodToDo = state.goodToDo
-    assertEquals(listOf("Due", "Overdue"), goodToDo.due.map { it.task.title })
-    assertEquals(listOf("Counted", "Done", "Next week"), goodToDo.comingUp.map { it.task.title })
-    assertEquals(listOf(null, today.plusDays(3), today.plusDays(7)), goodToDo.comingUp.map { it.nextDue })
+    assertEquals(
+      listOf("Due", "Overdue", "Missed", "Next week"),
+      goodToDo.notCompleted.map { it.task.title },
+    )
+    assertEquals(
+      listOf("Counted", "Done last week", "Done"),
+      goodToDo.completed.map { it.task.title },
+    )
+    assertEquals(today.plusDays(3), goodToDo.completed.last().nextDue)
 
     assertNull(state.progress)
     assertEquals(0, state.todayRoutines.size + state.doneRoutines.size + state.doneToday.size)

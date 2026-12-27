@@ -2,6 +2,7 @@ package com.example.hormestaskmanager.ui.editor
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -95,7 +97,16 @@ fun TaskEditorSheet(
       }
   }
 
-  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = sheetState,
+    properties =
+      ModalBottomSheetProperties(
+        // The title bar behind the sheet is black in both themes.
+        isAppearanceLightStatusBars = false,
+        isAppearanceLightNavigationBars = !isSystemInDarkTheme(),
+      ),
+  ) {
     TaskEditor(
       task = task,
       today = today,

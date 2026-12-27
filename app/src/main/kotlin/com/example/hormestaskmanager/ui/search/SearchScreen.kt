@@ -25,7 +25,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -38,12 +42,13 @@ import androidx.compose.ui.unit.dp
 import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.DayCell
 import com.example.hormestaskmanager.domain.TaskKind
-import com.example.hormestaskmanager.ui.DaysHeader
 import com.example.hormestaskmanager.ui.EmptyMessage
 import com.example.hormestaskmanager.ui.RoutineRow
 import com.example.hormestaskmanager.ui.SectionHeader
 import com.example.hormestaskmanager.ui.SimpleTaskRow
 import com.example.hormestaskmanager.ui.main.RoutineItem
+import com.example.hormestaskmanager.ui.theme.onTitleBar
+import com.example.hormestaskmanager.ui.theme.titleBar
 
 /** Finds tasks in every list, including routines that aren't due today. */
 @Composable
@@ -85,13 +90,19 @@ private fun ResultList(
   onTaskClick: (Long) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  var collapsed by rememberSaveable { mutableStateOf(emptySet<TaskKind>()) }
   LazyColumn(modifier, contentPadding = PaddingValues(bottom = 16.dp)) {
     results.groups.forEach { (kind, items) ->
       item(key = kind.name) {
-        val title = stringResource(kind.label)
-        if (items.any { it.scheduled != null }) DaysHeader(title, results.today)
-        else SectionHeader(title)
+        SectionHeader(
+          title = stringResource(kind.label),
+          count = items.size,
+          expanded = kind !in collapsed,
+          onToggle = { collapsed = if (kind in collapsed) collapsed - kind else collapsed + kind },
+          daysUntil = results.today.takeIf { items.any { it.scheduled != null } },
+        )
       }
+      if (kind in collapsed) return@forEach
       items(items, key = { it.task.id }) { (task, scheduled) ->
         if (scheduled != null) {
           RoutineRow(
@@ -126,8 +137,7 @@ private val TaskKind.label: Int
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SearchBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit) {
-  val background = MaterialTheme.colorScheme.primaryContainer
-  val content = MaterialTheme.colorScheme.onPrimaryContainer
+  val content = onTitleBar
   val focus = remember { FocusRequester() }
   val focusManager = LocalFocusManager.current
   LaunchedEffect(Unit) { focus.requestFocus() }
@@ -135,7 +145,7 @@ private fun SearchBar(query: String, onQueryChange: (String) -> Unit, onClose: (
   TopAppBar(
     colors =
       TopAppBarDefaults.topAppBarColors(
-        containerColor = background,
+        containerColor = titleBar,
         titleContentColor = content,
         navigationIconContentColor = content,
         actionIconContentColor = content,
