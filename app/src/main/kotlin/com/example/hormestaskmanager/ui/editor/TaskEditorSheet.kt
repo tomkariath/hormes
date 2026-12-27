@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -59,6 +58,7 @@ import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.domain.TaskDraft
 import com.example.hormestaskmanager.domain.TaskKind
+import com.example.hormestaskmanager.ui.FittingText
 import com.example.hormestaskmanager.ui.dateText
 import com.example.hormestaskmanager.ui.timeText
 import java.time.Instant
@@ -311,15 +311,7 @@ private fun KindPicker(
           // No check mark, so that three labels fit on a small screen.
           icon = {},
         ) {
-          Text(
-            text = stringResource(kind.label),
-            maxLines = 1,
-            autoSize =
-              TextAutoSize.StepBased(
-                minFontSize = 8.sp,
-                maxFontSize = MaterialTheme.typography.labelLarge.fontSize,
-              ),
-          )
+          FittingText(stringResource(kind.label))
         }
       }
     }

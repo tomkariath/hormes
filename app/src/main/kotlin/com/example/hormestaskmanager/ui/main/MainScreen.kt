@@ -34,8 +34,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.DayCell
@@ -44,6 +45,7 @@ import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.domain.TaskKind
 import com.example.hormestaskmanager.domain.TaskWithHistory
 import com.example.hormestaskmanager.ui.CountDialog
+import com.example.hormestaskmanager.ui.FittingText
 import com.example.hormestaskmanager.ui.Section
 import com.example.hormestaskmanager.ui.editor.TaskEditorSheet
 import com.example.hormestaskmanager.ui.formatter
@@ -91,7 +93,10 @@ fun MainScreen(
   // Kept here so that closing search returns to the same page.
   val pagerState = rememberPagerState { MainPage.entries.size }
 
-  LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onStart() }
+  val lifecycleOwner = LocalLifecycleOwner.current
+  LaunchedEffect(viewModel, lifecycleOwner) {
+    lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.followDate() }
+  }
 
   val deletedMessage = stringResource(R.string.task_deleted)
   val undo = stringResource(R.string.undo)
@@ -261,7 +266,7 @@ private fun MainContent(
             Tab(
               selected = pagerState.currentPage == index,
               onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-              text = { Text(stringResource(page.title)) },
+              text = { FittingText(stringResource(page.title)) },
             )
           }
         }

@@ -85,7 +85,7 @@ private fun DayLabels(today: LocalDate) {
   // The rows describe their own days.
   Row(Modifier.clearAndSetSemantics {}) {
     RecentDays.dates(today).forEach { date ->
-      Text(
+      FittingText(
         text =
           if (date == today) stringResource(R.string.due_today)
           else date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale),
@@ -94,8 +94,6 @@ private fun DayLabels(today: LocalDate) {
           if (date == today) MaterialTheme.colorScheme.primary
           else MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
-        maxLines = 1,
-        softWrap = false,
         modifier = Modifier.width(DAY_WIDTH),
       )
     }

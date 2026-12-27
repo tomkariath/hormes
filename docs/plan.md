@@ -100,7 +100,7 @@ History, the score and the 7-day strip are all derived from this table. Nothing 
 **M4 One-time tasks screen.** List (open first, sorted by due date; completed ones collapsed), editor sheet (title, notes, optional due date, optional reminder time), complete/undo checkbox, swipe or menu delete with an undo snackbar.
 *Accept:* a task due today or overdue also appears in Today's top section. Screenshot.
 
-**M5 Routines in Today.** Routine editor with a repeat-rule picker for all 7 types. Today screen: progress header, one-time section, routines sorted by score with a "New" badge, 7-day strip, X/day counter (tap +1, long-press undo), overdue label, "Done today" group, add button (routine or one-time).
+**M5 Routines in Today.** Routine editor with a repeat-rule picker for all 7 types. Today screen: progress header, one-time section, routines sorted by score (the "New" badge and 7-day strip were later replaced by day columns), X/day counter, overdue label, "Done today" group, add button (routine or one-time).
 *Accept:* screenshot with mixed states. Changing the device date (or using a debug clock override) rolls the entries over correctly.
 
 **M6 Good to Do screen.** Items repeat like routines, show the day columns and the next due date, and are confirmed to never show in Today.
@@ -112,7 +112,7 @@ One alarm per task, set for the next time it is due and still undone. Use `setEx
 *Tests:* a pure `nextReminderAt(task, open, now)` (one-time without a due date → null; routine done today → next due date; X/day done < X → today). Manual check: post a notification on the emulator.
 *In the editor:* the app asks to show notifications when the first reminder time is picked. A hint under the reminder says if notifications are off or exact alarms aren't allowed (the default since Android 14), and opens the setting.
 
-**M9 Backup + hardening.** Configure `backup_rules.xml` / `data_extraction_rules.xml` to include the Room database (the template files are commented out today) and exclude nothing else. Midnight tick while the app is open. Empty states. Final lint pass.
+**M9 Backup + hardening.** Configure `backup_rules.xml` / `data_extraction_rules.xml` to include the Room database and nothing else. They include the whole database folder, because recent changes can be in the `-wal` file. Midnight tick while the app is open (`eachDay`, which also notices a changed date or time zone within a minute). Empty states. Final lint pass.
 *Accept:* `adb shell bmgr backupnow` then restore brings tasks back (manual).
 
 ## Backlog (not scheduled)
@@ -127,4 +127,4 @@ One alarm per task, set for the next time it is due and still undone. Use `setEx
 ## Verification
 - Each milestone: `./gradlew assembleDebug testDebugUnitTest lintDebug`.
 - UI milestones: install on the emulator and check a screenshot (android CLI skill).
-- Date-dependent behaviour: covered by pure tests with a fixed `Clock`, plus a debug-only clock override to check rollover on the emulator.
+- Date-dependent behaviour: covered by pure tests with a fixed `Clock`; on the emulator, change the time zone to move to another day.

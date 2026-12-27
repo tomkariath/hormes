@@ -139,13 +139,11 @@ private fun DayMark(day: DayCell, today: LocalDate, onClick: () -> Unit, onEdit:
       DayState.Missed ->
         Icon(painterResource(R.drawable.ic_close), null, Modifier.size(20.dp), colors.error)
       is DayState.Partial ->
-        Text(
+        FittingText(
           text = stringResource(R.string.counter, state.done, state.required),
           style = MaterialTheme.typography.labelLarge,
           color = colors.onSurface,
-          maxLines = 1,
-          softWrap = false,
-          modifier = Modifier.clearAndSetSemantics {},
+          modifier = Modifier.padding(horizontal = 4.dp).clearAndSetSemantics {},
         )
       DayState.Pending -> Box(Modifier.size(18.dp).border(2.dp, colors.primary, CircleShape))
       DayState.NotDue ->

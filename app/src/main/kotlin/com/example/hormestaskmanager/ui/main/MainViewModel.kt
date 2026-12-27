@@ -117,11 +117,12 @@ class MainViewModel(private val repository: TaskRepository, private val clock: C
     _query.value = text
   }
 
-  /** The date may have changed while the app was in the background, so catch up on routines. */
-  fun onStart() {
-    refreshToday()
-    viewModelScope.launch { repository.reconcileAll() }
-  }
+  /** Catches up on routines now and whenever a new day starts. Run it while the app is visible. */
+  suspend fun followDate() =
+    eachDay(clock) { date ->
+      today.value = date
+      viewModelScope.launch { repository.reconcileAll() }
+    }
 
   private fun refreshToday() {
     today.value = LocalDate.now(clock)
