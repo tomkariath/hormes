@@ -20,6 +20,14 @@ interface TaskDao {
   @Query("SELECT * FROM tasks WHERE kind = :kind ORDER BY createdAt, id")
   fun observeByKind(kind: TaskKind): Flow<List<TaskWithOccurrences>>
 
+  /** Tasks whose title or notes match a LIKE [pattern], where a backslash escapes a wildcard. */
+  @Transaction
+  @Query(
+    "SELECT * FROM tasks WHERE title LIKE :pattern ESCAPE '\\' OR notes LIKE :pattern ESCAPE '\\' " +
+      "ORDER BY title COLLATE NOCASE, id"
+  )
+  fun search(pattern: String): Flow<List<TaskWithOccurrences>>
+
   @Transaction
   @Query("SELECT * FROM tasks WHERE id = :id")
   suspend fun get(id: Long): TaskWithOccurrences?

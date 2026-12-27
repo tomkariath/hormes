@@ -8,6 +8,7 @@ import com.example.hormestaskmanager.domain.Schedule
 import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.domain.TaskKind
 import com.example.hormestaskmanager.domain.TaskWithHistory
+import com.example.hormestaskmanager.ui.search.searchResults
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -146,5 +147,21 @@ class MainUiStateTest {
     assertNull(state.progress)
     assertEquals(0, state.todayRoutines.size + state.doneRoutines.size + state.doneToday.size)
     assertEquals(0, state.openOneTime.size + state.completedOneTime.size)
+  }
+
+  @Test
+  fun searchResults_areGroupedByList_andIncludeRoutinesNotDue() {
+    val matches =
+      listOf(
+        TaskWithHistory(task(1, null, kind = TaskKind.GOOD_TO_DO), emptyList()),
+        TaskWithHistory(task(2, 3), emptyList()),
+        routine(3, "Later", Occurrence(today.plusDays(2))),
+        TaskWithHistory(task(4, null, 0), emptyList()),
+      )
+    val groups = searchResults("x", matches, today).groups
+    assertEquals(TaskKind.entries, groups.map { it.first })
+    assertEquals(listOf(listOf(3L), listOf(2L, 4L), listOf(1L)), groups.map { (_, items) -> items.map { it.task.id } })
+    assertEquals(today.plusDays(2), groups.first().second.single().scheduled!!.nextDue)
+    assertEquals(emptyList<Any>(), searchResults("x", emptyList(), today).groups)
   }
 }

@@ -124,7 +124,7 @@ private fun goodToDoState(tasks: List<TaskWithHistory>, today: LocalDate): GoodT
 }
 
 /** Null if the task has no schedule. */
-private fun TaskWithHistory.toRoutineItem(today: LocalDate): RoutineItem? {
+internal fun TaskWithHistory.toRoutineItem(today: LocalDate): RoutineItem? {
   val rule = task.schedule?.rule ?: return null
   val entry = occurrences.lastOrNull { it.isInToday(today) } ?: open ?: return null
   return RoutineItem(

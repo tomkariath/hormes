@@ -239,4 +239,26 @@ class TaskRepositoryTest {
     repository.complete(routine)
     assertEquals(ON_TIME, done.await().single().occurrences.first().status)
   }
+
+  @Test
+  fun search_matchesTitleAndNotes_inEveryKind_byTitle() = runBlocking {
+    repository.create(routine(RepeatRule.Daily, title = "Water plants"))
+    repository.create(TaskDraft(TaskKind.ONE_TIME, "Call Sam", notes = "About the WATER bill"))
+    repository.create(TaskDraft(TaskKind.GOOD_TO_DO, "drink more water"))
+    repository.create(TaskDraft(TaskKind.ONE_TIME, "Post"))
+    suspend fun titles(text: String) = repository.search(text).first().map { it.task.title }
+    assertEquals(listOf("Call Sam", "drink more water", "Water plants"), titles(" water "))
+    assertEquals(emptyList<String>(), titles("milk"))
+  }
+
+  @Test
+  fun search_treatsWildcardsAsText() = runBlocking {
+    for (title in listOf("Save 50% more", "Save 500 more", "a_b", "axb", """c\d""")) {
+      repository.create(TaskDraft(TaskKind.ONE_TIME, title))
+    }
+    suspend fun titles(text: String) = repository.search(text).first().map { it.task.title }
+    assertEquals(listOf("Save 50% more"), titles("50%"))
+    assertEquals(listOf("a_b"), titles("a_b"))
+    assertEquals(listOf("""c\d"""), titles("""c\d"""))
+  }
 }

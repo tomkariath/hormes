@@ -3,6 +3,7 @@ package com.example.hormestaskmanager.ui.main
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.room.Room
 import com.example.hormestaskmanager.data.TaskRepository
 import com.example.hormestaskmanager.data.db.HormesDatabase
+import com.example.hormestaskmanager.domain.RepeatRule
 import com.example.hormestaskmanager.domain.TaskDraft
 import com.example.hormestaskmanager.domain.TaskKind
 import java.time.Clock
@@ -152,5 +154,31 @@ class MainScreenTest {
 
     rule.onNodeWithText("Today").performClick()
     waitForText("Nothing due today")
+  }
+
+  @Test
+  fun search_findsARoutineNotDueToday_andOpensIt() {
+    val start = LocalDate.now(clock).plusDays(3)
+    runBlocking {
+      repository.create(TaskDraft(TaskKind.ROUTINE, "Bins", rule = RepeatRule.Daily), start)
+    }
+    rule.onNodeWithText("One-time").performClick()
+    rule.onNodeWithContentDescription("Search").performClick()
+    rule.onNode(hasSetTextAction()).performTextInput("zzz")
+    waitForText("No matches for “zzz”")
+    rule.onNodeWithContentDescription("Clear search").performClick()
+    rule.onNode(hasSetTextAction()).performTextInput("bin")
+    waitForText("Bins")
+    rule.onNodeWithContentDescription("Bins").assertIsNotEnabled()
+
+    rule.onNodeWithText("Bins").performClick()
+    rule.onNodeWithText("Delete").performScrollTo().performClick()
+    waitForText("No matches for “bin”")
+    rule.onNodeWithText("Undo").performClick()
+    waitForText("Bins")
+
+    // Closing search returns to the page it was opened from.
+    rule.onNodeWithContentDescription("Close search").performClick()
+    waitForText("No one-time tasks yet")
   }
 }

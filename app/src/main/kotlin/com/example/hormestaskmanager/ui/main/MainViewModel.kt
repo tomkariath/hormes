@@ -11,14 +11,22 @@ import com.example.hormestaskmanager.data.TaskRepository
 import com.example.hormestaskmanager.domain.TaskDraft
 import com.example.hormestaskmanager.domain.TaskKind
 import com.example.hormestaskmanager.domain.isInToday
+import com.example.hormestaskmanager.ui.search.SearchResults
+import com.example.hormestaskmanager.ui.search.searchResults
 import java.time.Clock
 import java.time.LocalDate
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -42,9 +50,30 @@ class MainViewModel(private val repository: TaskRepository, private val clock: C
     combine(repository.observeTasks(), today, ::mainUiState)
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+  private val _query = MutableStateFlow("")
+  val query: StateFlow<String> = _query.asStateFlow()
+
+  /** Null while the query is blank or the first results are loading. */
+  @OptIn(ExperimentalCoroutinesApi::class)
+  val searchResults: StateFlow<SearchResults?> =
+    _query
+      .map { it.trim() }
+      .distinctUntilChanged()
+      .flatMapLatest { text ->
+        if (text.isEmpty()) flowOf(null)
+        else combine(repository.search(text), today) { matches, date ->
+          searchResults(text, matches, date)
+        }
+      }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
   private val messageChannel = Channel<MainMessage>(Channel.BUFFERED)
 
   val messages: Flow<MainMessage> = messageChannel.receiveAsFlow()
+
+  fun search(text: String) {
+    _query.value = text
+  }
 
   /** The date may have changed while the app was in the background, so catch up on routines. */
   fun onStart() {

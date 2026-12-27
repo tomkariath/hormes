@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
@@ -44,6 +46,7 @@ import com.example.hormestaskmanager.ui.editor.TaskEditorSheet
 import com.example.hormestaskmanager.ui.formatter
 import com.example.hormestaskmanager.ui.goodtodo.GoodToDoPage
 import com.example.hormestaskmanager.ui.onetime.OneTimePage
+import com.example.hormestaskmanager.ui.search.SearchScreen
 import com.example.hormestaskmanager.ui.theme.HormesTaskManagerTheme
 import com.example.hormestaskmanager.ui.today.TodayPage
 import java.time.Instant
@@ -70,6 +73,9 @@ fun MainScreen(
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   var editing by rememberSaveable { mutableStateOf<Long?>(null) }
+  var searching by rememberSaveable { mutableStateOf(false) }
+  // Kept here so that closing search returns to the same page.
+  val pagerState = rememberPagerState { MainPage.entries.size }
 
   LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onStart() }
 
@@ -91,21 +97,41 @@ fun MainScreen(
     }
   }
 
-  MainContent(
-    state = state,
-    snackbarHostState = snackbarHostState,
-    onDoneChange = viewModel::setDone,
-    onTaskClick = { editing = it },
-    onAddClick = { page ->
-      editing =
-        when (page) {
-          MainPage.TODAY -> NEW_IN_TODAY
-          MainPage.ONE_TIME -> NEW_ONE_TIME
-          MainPage.GOOD_TO_DO -> NEW_GOOD_TO_DO
-        }
-    },
-    modifier = modifier,
-  )
+  if (searching) {
+    val query by viewModel.query.collectAsStateWithLifecycle()
+    val results by viewModel.searchResults.collectAsStateWithLifecycle()
+    SearchScreen(
+      query = query,
+      onQueryChange = viewModel::search,
+      results = results,
+      snackbarHostState = snackbarHostState,
+      onDoneChange = viewModel::setDone,
+      onTaskClick = { editing = it },
+      onClose = {
+        searching = false
+        viewModel.search("")
+      },
+      modifier = modifier,
+    )
+  } else {
+    MainContent(
+      state = state,
+      pagerState = pagerState,
+      snackbarHostState = snackbarHostState,
+      onDoneChange = viewModel::setDone,
+      onTaskClick = { editing = it },
+      onAddClick = { page ->
+        editing =
+          when (page) {
+            MainPage.TODAY -> NEW_IN_TODAY
+            MainPage.ONE_TIME -> NEW_ONE_TIME
+            MainPage.GOOD_TO_DO -> NEW_GOOD_TO_DO
+          }
+      },
+      onSearchClick = { searching = true },
+      modifier = modifier,
+    )
+  }
 
   val current = state
   val editingId = editing
@@ -136,14 +162,15 @@ fun MainScreen(
 @Composable
 private fun MainContent(
   state: MainUiState?,
+  pagerState: PagerState,
   snackbarHostState: SnackbarHostState,
   onDoneChange: (Long, Boolean) -> Unit,
   onTaskClick: (Long) -> Unit,
   onAddClick: (MainPage) -> Unit,
+  onSearchClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val pages = MainPage.entries
-  val pagerState = rememberPagerState { pages.size }
   val scope = rememberCoroutineScope()
 
   Scaffold(
@@ -152,10 +179,16 @@ private fun MainContent(
       Column {
         CenterAlignedTopAppBar(
           title = { Text(stringResource(R.string.app_name)) },
+          actions = {
+            IconButton(onClick = onSearchClick) {
+              Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search))
+            }
+          },
           colors =
             TopAppBarDefaults.topAppBarColors(
               containerColor = MaterialTheme.colorScheme.primaryContainer,
               titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+              actionIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ),
         )
         PrimaryTabRow(selectedTabIndex = pagerState.currentPage) {
@@ -210,10 +243,12 @@ private fun MainScreenPreview() {
   HormesTaskManagerTheme {
     MainContent(
       state = mainUiState(listOf(TaskWithHistory(task, emptyList())), today),
+      pagerState = rememberPagerState { MainPage.entries.size },
       snackbarHostState = SnackbarHostState(),
       onDoneChange = { _, _ -> },
       onTaskClick = {},
       onAddClick = {},
+      onSearchClick = {},
     )
   }
 }

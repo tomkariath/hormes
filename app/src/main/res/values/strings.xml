@@ -42,6 +42,12 @@
     <string name="next_due">Next due: %1$s</string>
     <string name="saved_next_due">Saved. Next due %1$s</string>
 
+    <string name="search">Search</string>
+    <string name="search_hint">Search titles and notes in every list</string>
+    <string name="search_empty">No matches for “%1$s”</string>
+    <string name="close_search">Close search</string>
+    <string name="clear_search">Clear search</string>
+
     <string name="kind_routine">Routine</string>
     <string name="kind_one_time">One-time</string>
     <string name="field_schedule">Repeat on a schedule</string>

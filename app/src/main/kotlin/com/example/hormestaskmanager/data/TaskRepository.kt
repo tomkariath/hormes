@@ -37,6 +37,12 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
   fun observeTasks(kind: TaskKind): Flow<List<TaskWithHistory>> =
     dao.observeByKind(kind).map { rows -> rows.map { it.toDomain() } }
 
+  /** Tasks of every kind with [text] in the title or notes, by title. */
+  fun search(text: String): Flow<List<TaskWithHistory>> {
+    val escaped = text.trim().replace(Regex("""[\\%_]""")) { "\\" + it.value }
+    return dao.search("%$escaped%").map { rows -> rows.map { it.toDomain() } }
+  }
+
   suspend fun getTask(id: Long): TaskWithHistory? = dao.get(id)?.toDomain()
 
   /** Adds a task and returns its id. [startDate] is the first day a repeat rule applies. */
