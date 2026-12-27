@@ -54,7 +54,6 @@ fun Schedule.toEntity(): RepeatRuleEntity {
     RepeatRule.Daily -> base
     is RepeatRule.TimesPerDay -> base.copy(type = RuleType.TIMES_PER_DAY, interval = rule.times)
     is RepeatRule.Weekdays -> base.copy(type = RuleType.WEEKDAYS, weekdays = rule.days.toMask())
-    is RepeatRule.Weekly -> base.copy(type = RuleType.WEEKLY, weekdays = setOf(rule.day).toMask())
     is RepeatRule.EveryNDays -> base.copy(type = RuleType.EVERY_N_DAYS, interval = rule.days)
     is RepeatRule.Monthly -> base.copy(type = RuleType.MONTHLY, dayOfMonth = rule.dayOfMonth)
     is RepeatRule.EveryNMonths ->
@@ -80,7 +79,6 @@ fun RepeatRuleEntity.toDomain(): Schedule {
       RuleType.DAILY -> RepeatRule.Daily
       RuleType.TIMES_PER_DAY -> RepeatRule.TimesPerDay(interval)
       RuleType.WEEKDAYS -> RepeatRule.Weekdays(weekdays.toDays())
-      RuleType.WEEKLY -> RepeatRule.Weekly(weekdays.toDays().single())
       RuleType.EVERY_N_DAYS -> RepeatRule.EveryNDays(interval)
       RuleType.MONTHLY -> RepeatRule.Monthly(dayOfMonth.orMissing("dayOfMonth"))
       RuleType.EVERY_N_MONTHS ->

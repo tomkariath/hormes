@@ -10,7 +10,7 @@ import java.time.Clock
  * Manual dependency container, created once in [HormesApp]. The [clock] is injected everywhere so
  * tests can fix today's date.
  */
-class AppContainer(context: Context, val clock: Clock = Clock.systemDefaultZone()) {
+class AppContainer(context: Context, val clock: Clock = SystemClock) {
 
   private val database: HormesDatabase by lazy {
     Room.databaseBuilder(

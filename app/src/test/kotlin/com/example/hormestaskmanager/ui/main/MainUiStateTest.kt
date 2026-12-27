@@ -1,5 +1,10 @@
 package com.example.hormestaskmanager.ui.main
 
+import com.example.hormestaskmanager.domain.Occurrence
+import com.example.hormestaskmanager.domain.OccurrenceStatus.MISSED
+import com.example.hormestaskmanager.domain.OccurrenceStatus.ON_TIME
+import com.example.hormestaskmanager.domain.RepeatRule
+import com.example.hormestaskmanager.domain.Schedule
 import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.domain.TaskKind
 import com.example.hormestaskmanager.domain.TaskWithHistory
@@ -59,6 +64,54 @@ class MainUiStateTest {
   fun otherKinds_areLeftOut() {
     val state = state(task(1, null, kind = TaskKind.GOOD_TO_DO))
     assertEquals(emptyList<Long>(), state.openOneTime.ids())
-    assertNull(state.findTask(1))
+    assertNull(state.progress)
+  }
+
+  private fun routine(
+    id: Long,
+    title: String,
+    vararg entries: Occurrence,
+    rule: RepeatRule = RepeatRule.Daily,
+  ) =
+    TaskWithHistory(
+      task(id, null, kind = TaskKind.ROUTINE).copy(title = title, schedule = Schedule(rule, today)),
+      entries.toList(),
+    )
+
+  @Test
+  fun routines_areSortedNewFirstThenByScore_andLeftOutWhenNotDue() {
+    val yesterday = today.minusDays(1)
+    val state =
+      mainUiState(
+        listOf(
+          routine(1, "Good", Occurrence(yesterday, ON_TIME, 1), Occurrence(today)),
+          routine(2, "Bad", Occurrence(yesterday, MISSED), Occurrence(today)),
+          routine(3, "New", Occurrence(today)),
+          routine(4, "Overdue", Occurrence(yesterday)),
+          routine(5, "Later", Occurrence(today.plusDays(2))),
+        ),
+        today,
+      )
+    assertEquals(listOf("New", "Bad", "Overdue", "Good"), state.todayRoutines.map { it.task.title })
+    assertEquals("Later", state.findTask(5)!!.title)
+  }
+
+  @Test
+  fun finishedRoutines_moveToDone_andProgressCountsPartials() {
+    val done = Occurrence(today, ON_TIME, 1, completedOn = today)
+    val threeTimes = RepeatRule.TimesPerDay(3)
+    val state =
+      mainUiState(
+        listOf(
+          routine(1, "Done", done, Occurrence(today.plusDays(1))),
+          routine(2, "Water", Occurrence(today, doneCount = 1, requiredCount = 3), rule = threeTimes),
+          routine(3, "Walk", Occurrence(today, doneCount = 3, requiredCount = 3), rule = threeTimes),
+          TaskWithHistory(task(4, 0), emptyList()),
+        ),
+        today,
+      )
+    assertEquals(listOf("Water"), state.todayRoutines.map { it.task.title })
+    assertEquals(listOf("Done", "Walk"), state.doneRoutines.map { it.task.title })
+    assertEquals((1 + 1.0 / 3 + 1 + 0) / 4, state.progress!!, 1e-9)
   }
 }

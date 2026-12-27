@@ -4,18 +4,24 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.room.Room
 import com.example.hormestaskmanager.data.TaskRepository
 import com.example.hormestaskmanager.data.db.HormesDatabase
 import com.example.hormestaskmanager.domain.TaskDraft
 import com.example.hormestaskmanager.domain.TaskKind
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -85,5 +91,43 @@ class MainScreenTest {
     waitForText("Done today")
     rule.onNodeWithContentDescription("Pay rent").performClick()
     waitForText("One-time tasks")
+  }
+
+  @Test
+  fun addRoutine_countsUp_andUndoesOnLongPress() {
+    waitForText("Nothing due today")
+    rule.onNodeWithContentDescription("Add task").performClick()
+    rule.onNodeWithText("Title").performTextInput("Drink water")
+    rule.onNodeWithText("Every day").performClick()
+    rule.onNodeWithText("Several times a day").performClick()
+    rule.onNodeWithText("Save").performClick()
+    waitForText("New")
+
+    rule.onNodeWithContentDescription("Drink water, done: 0 of 2").performClick()
+    waitForText("50% done today")
+    rule.onNodeWithContentDescription("Drink water, done: 1 of 2").performClick()
+    waitForText("100% done today")
+    rule.onNodeWithText("Done today").assertExists()
+    rule.onNodeWithContentDescription("Drink water, done: 2 of 2").performTouchInput { longClick() }
+    waitForText("50% done today")
+  }
+
+  @Test
+  fun routineNotDueToday_saysWhenItIsNextDue() {
+    val tomorrow = LocalDate.now(clock).plusDays(1).dayOfWeek
+    val today = LocalDate.now(clock).dayOfWeek
+    fun chip(day: DayOfWeek) =
+      rule.onNodeWithText(day.getDisplayName(TextStyle.SHORT, Locale.getDefault()))
+    waitForText("Nothing due today")
+    rule.onNodeWithContentDescription("Add task").performClick()
+    rule.onNodeWithText("Title").performTextInput("Bins")
+    rule.onNodeWithText("Every day").performClick()
+    rule.onNodeWithText("Every week").performClick()
+    chip(today).performScrollTo().performClick()
+    rule.onNodeWithText("Save").performScrollTo().assertIsNotEnabled()
+    chip(tomorrow).performScrollTo().performClick()
+    rule.onNodeWithText("Save").performScrollTo().performClick()
+    rule.waitUntilAtLeastOneExists(hasText("Saved. Next due", substring = true), 5_000)
+    rule.onNodeWithText("Nothing due today").assertExists()
   }
 }

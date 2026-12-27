@@ -23,6 +23,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -60,13 +64,18 @@ import kotlinx.coroutines.launch
 
 private const val DEFAULT_REMINDER_MINUTE = 9 * 60
 
-/** Adds a one-time task, or edits [task] if it is given. */
+/**
+ * Edits [task], or adds a new one if it is null. A task added from Today can be a routine or a
+ * one-time task. Otherwise it is a one-time task. [onSave] gets the task and its start date, which
+ * only matters for a new routine.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskEditorSheet(
   task: Task?,
   today: LocalDate,
-  onSave: (TaskDraft) -> Unit,
+  newInToday: Boolean,
+  onSave: (TaskDraft, LocalDate) -> Unit,
   onDelete: () -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -88,7 +97,8 @@ fun TaskEditorSheet(
     TaskEditor(
       task = task,
       today = today,
-      onSave = { draft -> closeThen { onSave(draft) } },
+      newInToday = newInToday,
+      onSave = { draft, startDate -> closeThen { onSave(draft, startDate) } },
       onDelete = { closeThen(onDelete) },
     )
   }
@@ -98,15 +108,28 @@ fun TaskEditorSheet(
 private fun TaskEditor(
   task: Task?,
   today: LocalDate,
-  onSave: (TaskDraft) -> Unit,
+  newInToday: Boolean,
+  onSave: (TaskDraft, LocalDate) -> Unit,
   onDelete: () -> Unit,
 ) {
+  var kind by rememberSaveable {
+    mutableStateOf(task?.kind ?: if (newInToday) TaskKind.ROUTINE else TaskKind.ONE_TIME)
+  }
   var title by rememberSaveable { mutableStateOf(task?.title.orEmpty()) }
   var notes by rememberSaveable { mutableStateOf(task?.notes.orEmpty()) }
-  var dueDate by rememberSaveable { mutableStateOf(task?.dueDate) }
+  var dueDate by rememberSaveable { mutableStateOf(if (newInToday) today else task?.dueDate) }
   var reminder by rememberSaveable { mutableStateOf(task?.reminderMinute) }
+  var ruleForm by rememberSaveable {
+    mutableStateOf(RuleForm.from(task?.schedule?.rule, today))
+  }
+  var startDate by rememberSaveable { mutableStateOf(today) }
+  var pickingStart by rememberSaveable { mutableStateOf(false) }
   var pickingDate by rememberSaveable { mutableStateOf(false) }
   var pickingTime by rememberSaveable { mutableStateOf(false) }
+
+  val isRoutine = kind == TaskKind.ROUTINE
+  val rule = if (isRoutine) ruleForm.toRule(startDate) else null
+  val canRemind = isRoutine || dueDate != null
 
   val titleFocus = remember { FocusRequester() }
   if (task == null) LaunchedEffect(Unit) { titleFocus.requestFocus() }
@@ -121,6 +144,7 @@ private fun TaskEditor(
       text = stringResource(if (task == null) R.string.new_task else R.string.edit_task),
       style = MaterialTheme.typography.titleLarge,
     )
+    if (newInToday) KindPicker(kind, onChange = { kind = it })
     OutlinedTextField(
       value = title,
       onValueChange = { title = it },
@@ -142,29 +166,41 @@ private fun TaskEditor(
       keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
       modifier = Modifier.fillMaxWidth(),
     )
-    PickerRow(
-      label = stringResource(R.string.field_due_date),
-      value = dueDate?.let { dateText(it, today) } ?: stringResource(R.string.no_due_date),
-      onClick = { pickingDate = true },
-      clearLabel = stringResource(R.string.clear_due_date),
-      // A one-time reminder fires on the due date, so it can't stay without one.
-      onClear =
-        if (dueDate == null) null
-        else {
-          {
-            dueDate = null
-            reminder = null
-          }
-        },
-    )
+    if (isRoutine) {
+      RulePicker(ruleForm, onChange = { ruleForm = it })
+      // Editing the rule of an existing routine always counts from today.
+      if (task == null) {
+        PickerRow(
+          label = stringResource(R.string.field_start_date),
+          value = dateText(startDate, today),
+          onClick = { pickingStart = true },
+        )
+      }
+    } else {
+      PickerRow(
+        label = stringResource(R.string.field_due_date),
+        value = dueDate?.let { dateText(it, today) } ?: stringResource(R.string.no_due_date),
+        onClick = { pickingDate = true },
+        clearLabel = stringResource(R.string.clear_due_date),
+        // A one-time reminder fires on the due date, so it can't stay without one.
+        onClear =
+          if (dueDate == null) null
+          else {
+            {
+              dueDate = null
+              reminder = null
+            }
+          },
+      )
+    }
     PickerRow(
       label = stringResource(R.string.field_reminder),
       value =
         when {
-          dueDate == null -> stringResource(R.string.reminder_needs_date)
+          !canRemind -> stringResource(R.string.reminder_needs_date)
           else -> reminder?.let { timeText(it) } ?: stringResource(R.string.no_reminder)
         },
-      enabled = dueDate != null,
+      enabled = canRemind,
       onClick = { pickingTime = true },
       clearLabel = stringResource(R.string.clear_reminder),
       onClear = if (reminder == null) null else ({ reminder = null }),
@@ -180,16 +216,28 @@ private fun TaskEditor(
       }
       Spacer(Modifier.weight(1f))
       Button(
-        enabled = title.isNotBlank(),
-        onClick = { onSave(TaskDraft(TaskKind.ONE_TIME, title, notes, dueDate, reminder)) },
+        enabled = title.isNotBlank() && (!isRoutine || rule != null),
+        onClick = {
+          val due = if (isRoutine) null else dueDate
+          onSave(TaskDraft(kind, title, notes, due, reminder, rule), startDate)
+        },
       ) {
         Text(stringResource(R.string.save))
       }
     }
   }
 
+  if (pickingStart) {
+    DateDialog(
+      initial = startDate,
+      // An earlier start would only add entries that are already missed.
+      earliest = today,
+      onPick = { startDate = it },
+      onDismiss = { pickingStart = false },
+    )
+  }
   if (pickingDate) {
-    DueDateDialog(
+    DateDialog(
       initial = dueDate ?: today,
       onPick = { dueDate = it },
       onDismiss = { pickingDate = false },
@@ -205,12 +253,29 @@ private fun TaskEditor(
 }
 
 @Composable
-private fun PickerRow(
+private fun KindPicker(selected: TaskKind, onChange: (TaskKind) -> Unit) {
+  val kinds =
+    listOf(TaskKind.ROUTINE to R.string.kind_routine, TaskKind.ONE_TIME to R.string.kind_one_time)
+  SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+    kinds.forEachIndexed { index, (kind, label) ->
+      SegmentedButton(
+        selected = kind == selected,
+        onClick = { onChange(kind) },
+        shape = SegmentedButtonDefaults.itemShape(index, kinds.size),
+      ) {
+        Text(stringResource(label))
+      }
+    }
+  }
+}
+
+@Composable
+internal fun PickerRow(
   label: String,
   value: String,
   onClick: () -> Unit,
-  clearLabel: String,
-  onClear: (() -> Unit)?,
+  clearLabel: String? = null,
+  onClear: (() -> Unit)? = null,
   enabled: Boolean = true,
 ) {
   Row(
@@ -242,15 +307,23 @@ private fun PickerRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DueDateDialog(
+private fun DateDialog(
   initial: LocalDate,
+  earliest: LocalDate? = null,
   onPick: (LocalDate) -> Unit,
   onDismiss: () -> Unit,
 ) {
   // The date picker works in UTC milliseconds.
   val state =
     rememberDatePickerState(
-      initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+      initialSelectedDateMillis = initial.toUtcMillis(),
+      selectableDates =
+        object : SelectableDates {
+          override fun isSelectableDate(utcTimeMillis: Long) =
+            earliest == null || utcTimeMillis >= earliest.toUtcMillis()
+
+          override fun isSelectableYear(year: Int) = earliest == null || year >= earliest.year
+        },
     )
   DatePickerDialog(
     onDismissRequest = onDismiss,
@@ -274,6 +347,8 @@ private fun DueDateDialog(
     DatePicker(state, modifier = Modifier.verticalScroll(rememberScrollState()))
   }
 }
+
+private fun LocalDate.toUtcMillis(): Long = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

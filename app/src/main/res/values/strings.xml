@@ -8,6 +8,7 @@
     <string name="empty_good_to_do">No Good to Do items yet</string>
 
     <string name="section_one_time">One-time tasks</string>
+    <string name="section_routines">Routines</string>
     <string name="section_done_today">Done today</string>
     <string name="section_completed">Completed (%1$d)</string>
     <string name="expand">Show completed tasks</string>
@@ -37,4 +38,48 @@
     <string name="cancel">Cancel</string>
     <string name="undo">Undo</string>
     <string name="task_deleted">Task deleted</string>
+    <string name="next_due">Saved. Next due %1$s</string>
+
+    <string name="kind_routine">Routine</string>
+    <string name="kind_one_time">One-time</string>
+    <string name="field_repeat">Repeat</string>
+    <string name="field_start_date">Starts</string>
+    <string name="field_times_per_day">Times a day</string>
+    <string name="field_every_n_days">Repeat every (days)</string>
+    <string name="field_every_n_months">Repeat every (months)</string>
+    <string name="field_month">Month</string>
+    <string name="field_day_of_month">Day of the month</string>
+    <string name="day_of_month_hint">Shorter months use their last day</string>
+    <string name="repeat_daily">Every day</string>
+    <string name="repeat_times_per_day">Several times a day</string>
+    <string name="repeat_weekdays">Every week</string>
+    <string name="repeat_every_n_days">Every few days</string>
+    <string name="repeat_monthly">Every month</string>
+    <string name="repeat_every_n_months">Every few months</string>
+    <string name="repeat_yearly">Every year</string>
+    <plurals name="rule_times_per_day">
+        <item quantity="one">%1$d time a day</item>
+        <item quantity="other">%1$d times a day</item>
+    </plurals>
+    <string name="rule_one_weekday">Every %1$s</string>
+    <plurals name="rule_every_n_days">
+        <item quantity="one">Every day</item>
+        <item quantity="other">Every %1$d days</item>
+    </plurals>
+    <string name="rule_monthly">Every month on day %1$d</string>
+    <plurals name="rule_every_n_months">
+        <item quantity="one">Every month on day %2$d</item>
+        <item quantity="other">Every %1$d months on day %2$d</item>
+    </plurals>
+    <string name="rule_yearly">Every year on %1$s</string>
+
+    <string name="progress">%1$d%% done today</string>
+    <string name="score_new">New</string>
+    <string name="percent">%1$d%%</string>
+    <string name="score_description">Score %1$d%%</string>
+    <string name="counter">%1$d/%2$d</string>
+    <string name="counter_description">%1$s, done: %2$d of %3$d</string>
+    <string name="counter_add">Add one</string>
+    <string name="counter_undo">Take one off</string>
+    <string name="strip_description">Last 7 days. On time: %1$d. Late: %2$d. Partly done: %3$d. Missed: %4$d.</string>
 </resources>

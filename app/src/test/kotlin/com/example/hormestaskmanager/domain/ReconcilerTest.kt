@@ -72,7 +72,7 @@ class ReconcilerTest {
 
   @Test
   fun newTask_opensOnItsFirstDueDate() {
-    val task = Task(RepeatRule.Weekly(MONDAY), start = day(2))
+    val task = Task(RepeatRule.Weekdays(setOf(MONDAY)), start = day(2))
     task.reconcile(day(2))
     assertEquals(listOf(day(7) to OPEN), task.summary())
   }
@@ -112,7 +112,7 @@ class ReconcilerTest {
 
   @Test
   fun weekly_staysOpenWhileOverdue_thenIsMissed() {
-    val task = Task(RepeatRule.Weekly(MONDAY))
+    val task = Task(RepeatRule.Weekdays(setOf(MONDAY)))
     task.reconcile(day(0))
     task.reconcile(day(6))
     assertEquals(listOf(day(0) to OPEN), task.summary())
@@ -122,7 +122,7 @@ class ReconcilerTest {
 
   @Test
   fun weekly_doneLate_isNextDueOnItsWeekday() {
-    val task = Task(RepeatRule.Weekly(MONDAY))
+    val task = Task(RepeatRule.Weekdays(setOf(MONDAY)))
     task.complete(day(2))
     assertEquals(listOf(day(0) to LATE, day(7) to OPEN), task.summary())
   }
@@ -180,7 +180,7 @@ class ReconcilerTest {
     val task = Task(RepeatRule.Daily)
     task.complete(day(0))
     task.reconcile(day(2))
-    task.edit(RepeatRule.Weekly(DayOfWeek.FRIDAY), day(2))
+    task.edit(RepeatRule.Weekdays(setOf(DayOfWeek.FRIDAY)), day(2))
     assertEquals(
       listOf(day(0) to ON_TIME, day(1) to MISSED, day(4) to OPEN),
       task.summary(),
@@ -250,7 +250,7 @@ class ReconcilerTest {
       0 -> RepeatRule.Daily
       1 -> RepeatRule.TimesPerDay(random.nextInt(1, 5))
       2 -> RepeatRule.Weekdays(DayOfWeek.entries.shuffled(random).take(random.nextInt(1, 8)).toSet())
-      3 -> RepeatRule.Weekly(DayOfWeek.entries.random(random))
+      3 -> RepeatRule.Weekdays(setOf(DayOfWeek.entries.random(random)))
       4 -> RepeatRule.EveryNDays(random.nextInt(1, 30))
       5 -> RepeatRule.Monthly(random.nextInt(1, 32))
       6 -> RepeatRule.EveryNMonths(random.nextInt(1, 7), random.nextInt(1, 32), anchor)

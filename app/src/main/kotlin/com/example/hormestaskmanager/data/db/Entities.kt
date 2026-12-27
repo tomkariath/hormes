@@ -29,7 +29,6 @@ enum class RuleType {
   DAILY,
   TIMES_PER_DAY,
   WEEKDAYS,
-  WEEKLY,
   EVERY_N_DAYS,
   MONTHLY,
   EVERY_N_MONTHS,

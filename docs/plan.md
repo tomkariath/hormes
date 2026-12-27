@@ -17,7 +17,7 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 - A day starts at local midnight. Dates are stored as local `LocalDate` epoch days, so DST does not matter.
 - **On time** = completed on or before the due date. **Late** = completed after it. A daily routine therefore can't be late: it becomes missed the next day.
 - A routine entry can be completed only once its due date has arrived (no early completion).
-- Anchors: "weekly" uses the weekday you pick (default: the start date's weekday). "Monthly" / "every X months" use a day of the month, with the 31st clamped to the month's last day. "Yearly" uses a month and day, with Feb 29 becoming Feb 28 in non-leap years. Clamping is always done from the original anchor, so dates don't drift (31 → 30 → 30).
+- Anchors: "every week" uses the weekdays you pick, one or more (default: today's weekday). "Monthly" / "every X months" use a day of the month, with the 31st clamped to the month's last day. "Yearly" uses a month and day, with Feb 29 becoming Feb 28 in non-leap years. Clamping is always done from the original anchor, so dates don't drift (31 → 30 → 30).
 - "X times a day" is always daily.
 - Undo of a routine reverts only its most recent completion. For X times a day, undo takes one off today's count. Delete is a hard delete with an "Undo" snackbar that re-inserts the row.
 - Dependency injection is a manual `AppContainer` in an `Application` subclass. No Hilt.
@@ -41,9 +41,9 @@ Not added: WorkManager, Hilt, desugaring, any networking. The pager (`Horizontal
 | dueDate | Long? (epochDay) | ONE_TIME only |
 | completedAt / completedOn | Long? ms / Long? epochDay | ONE_TIME, and GOOD_TO_DO without a schedule |
 | reminderMinute | Int? | minute of the day, 0–1439 |
-| **rule_type** | TEXT? enum | `DAILY`, `TIMES_PER_DAY`, `WEEKDAYS`, `WEEKLY`, `EVERY_N_DAYS`, `MONTHLY`, `EVERY_N_MONTHS`, `YEARLY`; null = no repeat |
+| **rule_type** | TEXT? enum | `DAILY`, `TIMES_PER_DAY`, `WEEKDAYS`, `EVERY_N_DAYS`, `MONTHLY`, `EVERY_N_MONTHS`, `YEARLY`; null = no repeat |
 | rule_interval | Int | the "X" for times per day, every X days and every X months; otherwise 1 |
-| rule_weekdays | Int | bitmask, Mon = bit 0 … Sun = bit 6 (WEEKDAYS; WEEKLY uses one bit) |
+| rule_weekdays | Int | bitmask, Mon = bit 0 … Sun = bit 6 (WEEKDAYS; a once-a-week rule has one bit) |
 | rule_dayOfMonth | Int? | 1–31 (MONTHLY, EVERY_N_MONTHS, YEARLY) |
 | rule_month | Int? | 1–12 (YEARLY) |
 | rule_anchorDate | Long (epochDay) | start date, reset to today when the rule is edited; the month count for EVERY_N_MONTHS runs from here |
@@ -93,7 +93,7 @@ History, the score and the 7-day strip are all derived from this table. Nothing 
 **M4 One-time tasks screen.** List (open first, sorted by due date; completed ones collapsed), editor sheet (title, notes, optional due date, optional reminder time), complete/undo checkbox, swipe or menu delete with an undo snackbar.
 *Accept:* a task due today or overdue also appears in Today's top section. Screenshot.
 
-**M5 Routines in Today.** Routine editor with a repeat-rule picker for all 8 types. Today screen: progress header, one-time section, routines sorted by score with a "New" badge, 7-day strip, X/day counter (tap +1, long-press undo), overdue label, "Done today" group, add button (routine or one-time).
+**M5 Routines in Today.** Routine editor with a repeat-rule picker for all 7 types. Today screen: progress header, one-time section, routines sorted by score with a "New" badge, 7-day strip, X/day counter (tap +1, long-press undo), overdue label, "Done today" group, add button (routine or one-time).
 *Accept:* screenshot with mixed states. Changing the device date (or using a debug clock override) rolls the entries over correctly.
 
 **M6 Good to Do screen.** List with an optional schedule. Unscheduled items are a plain done/undone toggle. Scheduled items show their score, the strip and the next due date, and are confirmed to never show in Today.

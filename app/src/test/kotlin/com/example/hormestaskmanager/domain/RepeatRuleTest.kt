@@ -50,7 +50,7 @@ class RepeatRuleTest {
 
   @Test
   fun weekly_keepsItsWeekday() {
-    val rule = RepeatRule.Weekly(MONDAY)
+    val rule = RepeatRule.Weekdays(setOf(MONDAY))
     // From a Thursday: the next Monday, then every 7 days.
     assertEquals(
       listOf("2027-01-11", "2027-01-18", "2027-01-25", "2027-02-01").map(::d),

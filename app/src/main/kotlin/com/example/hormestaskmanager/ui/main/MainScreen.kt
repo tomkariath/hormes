@@ -42,6 +42,7 @@ import com.example.hormestaskmanager.domain.TaskKind
 import com.example.hormestaskmanager.domain.TaskWithHistory
 import com.example.hormestaskmanager.ui.EmptyMessage
 import com.example.hormestaskmanager.ui.editor.TaskEditorSheet
+import com.example.hormestaskmanager.ui.formatter
 import com.example.hormestaskmanager.ui.onetime.OneTimePage
 import com.example.hormestaskmanager.ui.theme.HormesTaskManagerTheme
 import com.example.hormestaskmanager.ui.today.TodayPage
@@ -56,8 +57,9 @@ enum class MainPage(@param:StringRes val title: Int) {
   GOOD_TO_DO(R.string.tab_good_to_do),
 }
 
-/** The id the editor uses for a task that doesn't exist yet. Stored ids start at 1. */
-private const val NEW_TASK = 0L
+/** What the editor uses instead of an id for a new task. Stored ids start at 1. */
+private const val NEW_ONE_TIME = 0L
+private const val NEW_IN_TODAY = -1L
 
 @Composable
 fun MainScreen(
@@ -68,15 +70,23 @@ fun MainScreen(
   val snackbarHostState = remember { SnackbarHostState() }
   var editing by rememberSaveable { mutableStateOf<Long?>(null) }
 
-  LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.refreshToday() }
+  LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onStart() }
 
   val deletedMessage = stringResource(R.string.task_deleted)
   val undo = stringResource(R.string.undo)
+  val nextDueMessage = stringResource(R.string.next_due)
+  val dateFormatter = formatter("EEEdMMMyyyy")
   LaunchedEffect(viewModel) {
-    viewModel.deleted.collect { deleted ->
-      val result =
-        snackbarHostState.showSnackbar(deletedMessage, undo, duration = SnackbarDuration.Long)
-      if (result == SnackbarResult.ActionPerformed) viewModel.restore(deleted)
+    viewModel.messages.collect { message ->
+      when (message) {
+        is MainMessage.Deleted -> {
+          val result =
+            snackbarHostState.showSnackbar(deletedMessage, undo, duration = SnackbarDuration.Long)
+          if (result == SnackbarResult.ActionPerformed) viewModel.restore(message.task)
+        }
+        is MainMessage.NextDue ->
+          snackbarHostState.showSnackbar(nextDueMessage.format(dateFormatter.format(message.date)))
+      }
     }
   }
 
@@ -85,7 +95,7 @@ fun MainScreen(
     snackbarHostState = snackbarHostState,
     onDoneChange = viewModel::setDone,
     onTaskClick = { editing = it },
-    onAddClick = { editing = NEW_TASK },
+    onAddClick = { page -> editing = if (page == MainPage.TODAY) NEW_IN_TODAY else NEW_ONE_TIME },
     modifier = modifier,
   )
 
@@ -93,11 +103,13 @@ fun MainScreen(
   val editingId = editing
   if (current != null && editingId != null) {
     val task = current.findTask(editingId)
-    if (editingId == NEW_TASK || task != null) {
+    val isNew = editingId == NEW_ONE_TIME || editingId == NEW_IN_TODAY
+    if (isNew || task != null) {
       TaskEditorSheet(
         task = task,
         today = current.today,
-        onSave = { viewModel.save(task?.id, it) },
+        newInToday = editingId == NEW_IN_TODAY,
+        onSave = { draft, startDate -> viewModel.save(task?.id, draft, startDate) },
         onDelete = { viewModel.delete(editingId) },
         onDismiss = { editing = null },
       )
@@ -112,7 +124,7 @@ private fun MainContent(
   snackbarHostState: SnackbarHostState,
   onDoneChange: (Long, Boolean) -> Unit,
   onTaskClick: (Long) -> Unit,
-  onAddClick: () -> Unit,
+  onAddClick: (MainPage) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val pages = MainPage.entries
@@ -143,8 +155,9 @@ private fun MainContent(
       }
     },
     floatingActionButton = {
-      if (pages[pagerState.currentPage] == MainPage.ONE_TIME) {
-        FloatingActionButton(onClick = onAddClick) {
+      val page = pages[pagerState.currentPage]
+      if (page != MainPage.GOOD_TO_DO) {
+        FloatingActionButton(onClick = { onAddClick(page) }) {
           Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_task))
         }
       }

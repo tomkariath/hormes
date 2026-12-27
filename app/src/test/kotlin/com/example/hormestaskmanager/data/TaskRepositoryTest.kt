@@ -111,7 +111,7 @@ class TaskRepositoryTest {
 
   @Test
   fun routine_completeAndUndo_roundTrips() = runBlocking {
-    val id = repository.create(routine(RepeatRule.Weekly(DayOfWeek.MONDAY)))
+    val id = repository.create(routine(RepeatRule.Weekdays(setOf(DayOfWeek.MONDAY))))
     clock.date = day(2)
     val before = task(id)
     assertTrue(repository.complete(id))
@@ -150,7 +150,7 @@ class TaskRepositoryTest {
   @Test
   fun reconcileAll_catchesUpEveryRoutine_once() = runBlocking {
     val daily = repository.create(routine(RepeatRule.Daily))
-    val weekly = repository.create(routine(RepeatRule.Weekly(DayOfWeek.MONDAY)))
+    val weekly = repository.create(routine(RepeatRule.Weekdays(setOf(DayOfWeek.MONDAY))))
     val oneTime = repository.create(TaskDraft(TaskKind.ONE_TIME, "Post"))
     clock.date = day(3)
     repeat(2) { repository.reconcileAll() }

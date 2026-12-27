@@ -31,7 +31,7 @@ fun timeText(minuteOfDay: Int): String {
 }
 
 @Composable
-private fun formatter(skeleton: String): DateTimeFormatter {
+internal fun formatter(skeleton: String): DateTimeFormatter {
   val locale = LocalConfiguration.current.locales[0]
   return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
 }

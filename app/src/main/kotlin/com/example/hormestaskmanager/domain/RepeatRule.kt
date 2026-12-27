@@ -5,7 +5,6 @@ import java.time.LocalDate
 import java.time.Month
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
-import java.time.temporal.TemporalAdjusters
 
 /**
  * How a routine repeats. Pure calendar math, no Android.
@@ -40,7 +39,7 @@ sealed interface RepeatRule {
     override fun firstDueOnOrAfter(date: LocalDate): LocalDate = date
   }
 
-  /** Due on each of [days], for example Mon/Wed/Fri. */
+  /** Due every week on each of [days], for example Mon/Wed/Fri or only Mon. */
   data class Weekdays(val days: Set<DayOfWeek>) : RepeatRule {
     init {
       require(days.isNotEmpty()) { "pick at least one weekday" }
@@ -48,12 +47,6 @@ sealed interface RepeatRule {
 
     override fun firstDueOnOrAfter(date: LocalDate): LocalDate =
       generateSequence(date) { it.plusDays(1) }.first { it.dayOfWeek in days }
-  }
-
-  /** Due once a week on [day]. */
-  data class Weekly(val day: DayOfWeek) : RepeatRule {
-    override fun firstDueOnOrAfter(date: LocalDate): LocalDate =
-      date.with(TemporalAdjusters.nextOrSame(day))
   }
 
   /**

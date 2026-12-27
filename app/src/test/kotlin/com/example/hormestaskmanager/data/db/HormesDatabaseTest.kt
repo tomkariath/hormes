@@ -67,7 +67,6 @@ class HormesDatabaseTest {
         RepeatRule.Daily,
         RepeatRule.TimesPerDay(3),
         RepeatRule.Weekdays(setOf(DayOfWeek.MONDAY, DayOfWeek.SUNDAY)),
-        RepeatRule.Weekly(DayOfWeek.SUNDAY),
         RepeatRule.EveryNDays(10),
         RepeatRule.Monthly(31),
         RepeatRule.EveryNMonths(2, 31, start),

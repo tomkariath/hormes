@@ -9,6 +9,8 @@ import com.example.hormestaskmanager.HormesApp
 import com.example.hormestaskmanager.data.DeletedTask
 import com.example.hormestaskmanager.data.TaskRepository
 import com.example.hormestaskmanager.domain.TaskDraft
+import com.example.hormestaskmanager.domain.TaskKind
+import com.example.hormestaskmanager.domain.isInToday
 import java.time.Clock
 import java.time.LocalDate
 import kotlinx.coroutines.channels.Channel
@@ -21,6 +23,15 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/** Something to tell the user once. */
+sealed interface MainMessage {
+  /** Can be undone with [MainViewModel.restore]. */
+  data class Deleted(val task: DeletedTask) : MainMessage
+
+  /** A saved routine that isn't in Today yet, so the user knows where it went. */
+  data class NextDue(val date: LocalDate) : MainMessage
+}
+
 class MainViewModel(private val repository: TaskRepository, private val clock: Clock) :
   ViewModel() {
 
@@ -31,31 +42,49 @@ class MainViewModel(private val repository: TaskRepository, private val clock: C
     combine(repository.observeTasks(), today, ::mainUiState)
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-  private val deletedTasks = Channel<DeletedTask>(Channel.BUFFERED)
+  private val messageChannel = Channel<MainMessage>(Channel.BUFFERED)
 
-  /** Each deleted task once, so the screen can offer to undo it. */
-  val deleted: Flow<DeletedTask> = deletedTasks.receiveAsFlow()
+  val messages: Flow<MainMessage> = messageChannel.receiveAsFlow()
 
-  /** The date may have changed while the app was in the background. */
-  fun refreshToday() {
+  /** The date may have changed while the app was in the background, so catch up on routines. */
+  fun onStart() {
+    refreshToday()
+    viewModelScope.launch { repository.reconcileAll() }
+  }
+
+  private fun refreshToday() {
     today.value = LocalDate.now(clock)
   }
 
+  /** For an X-times-a-day routine, this adds one to today's count or takes one off. */
   fun setDone(id: Long, done: Boolean) {
+    refreshToday()
     viewModelScope.launch {
       if (done) repository.complete(id) else repository.undoComplete(id)
     }
   }
 
-  /** Adds a task, or updates it if [id] is given. */
-  fun save(id: Long?, draft: TaskDraft) {
+  /** Adds a task, or updates it if [id] is given. [startDate] is only for a new routine. */
+  fun save(id: Long?, draft: TaskDraft, startDate: LocalDate) {
+    refreshToday()
     viewModelScope.launch {
-      if (id == null) repository.create(draft) else repository.update(id, draft)
+      val savedId =
+        if (id == null) repository.create(draft, startDate)
+        else {
+          repository.update(id, draft)
+          id
+        }
+      if (draft.kind != TaskKind.ROUTINE) return@launch
+      val routine = repository.getTask(savedId) ?: return@launch
+      val nextDue = routine.open?.dueDate ?: return@launch
+      if (routine.occurrences.none { it.isInToday(today.value) }) {
+        messageChannel.send(MainMessage.NextDue(nextDue))
+      }
     }
   }
 
   fun delete(id: Long) {
-    viewModelScope.launch { repository.delete(id)?.let { deletedTasks.send(it) } }
+    viewModelScope.launch { repository.delete(id)?.let { messageChannel.send(MainMessage.Deleted(it)) } }
   }
 
   fun restore(task: DeletedTask) {
