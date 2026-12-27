@@ -17,11 +17,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,13 +40,15 @@ private val DAY_WIDTH = 40.dp
 
 /**
  * A repeating task: its name on the left and a mark for each of the last days on the right. A tap
- * opens it. A long press marks it done, adds one to today's count, or undoes it if it is done.
+ * opens it. A long press marks it done, adds one to today's count, or undoes it if it is done. A long
+ * press on the mark of a past day changes that day instead.
  */
 @Composable
 fun RoutineRow(
   item: RoutineItem,
   today: LocalDate,
   onDoneChange: (Boolean) -> Unit,
+  onDayEdit: (DayCell) -> Unit,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   showNextDue: Boolean = false,
@@ -78,7 +82,14 @@ fun RoutineRow(
         )
       }
     }
-    DayMarks(item.days)
+    item.days.forEach { day ->
+      DayMark(
+        day = day,
+        today = today,
+        onClick = onClick,
+        onEdit = { onDayEdit(day) },
+      )
+    }
   }
 }
 
@@ -101,35 +112,33 @@ private fun Detail(item: RoutineItem, today: LocalDate) {
   )
 }
 
-/** One mark per day. A screen reader gets a summary instead. */
+/** The mark of one day. Today's belongs to the row, so only past days have their own long press. */
 @Composable
-private fun DayMarks(days: List<DayCell>) {
-  val past = days.drop(1)
-  val today =
-    when (val state = days.first().state) {
+private fun DayMark(day: DayCell, today: LocalDate, onClick: () -> Unit, onEdit: () -> Unit) {
+  val colors = MaterialTheme.colorScheme
+  val state = day.state
+  val stateText =
+    when (state) {
       DayState.Done -> stringResource(R.string.day_done)
       is DayState.Partial -> stringResource(R.string.day_partial, state.done, state.required)
-      DayState.Pending,
-      DayState.Missed -> stringResource(R.string.day_pending)
+      DayState.Pending -> stringResource(R.string.day_pending)
+      DayState.Missed -> stringResource(R.string.day_missed)
       DayState.NotDue -> stringResource(R.string.day_not_due)
     }
-  val description =
-    stringResource(
-      R.string.days_description,
-      today,
-      past.count { it.state == DayState.Done },
-      past.count { it.state is DayState.Partial },
-      past.count { it.state == DayState.Missed },
-    )
-  Row(Modifier.clearAndSetSemantics { contentDescription = description }) {
-    days.forEach { DayMark(it.state) }
-  }
-}
-
-@Composable
-private fun DayMark(state: DayState) {
-  val colors = MaterialTheme.colorScheme
-  Box(Modifier.size(DAY_WIDTH), contentAlignment = Alignment.Center) {
+  val description = stringResource(R.string.day_description, dateText(day.date, today), stateText)
+  val edit =
+    if (day.date == today) Modifier
+    else
+      Modifier.clip(CircleShape)
+        .combinedClickable(
+          onLongClickLabel = stringResource(R.string.change_day),
+          onLongClick = onEdit,
+          onClick = onClick,
+        )
+  Box(
+    modifier = Modifier.size(DAY_WIDTH).then(edit).semantics { contentDescription = description },
+    contentAlignment = Alignment.Center,
+  ) {
     when (state) {
       DayState.Done -> Icon(painterResource(R.drawable.ic_check), null, tint = colors.primary)
       DayState.Missed ->
@@ -141,9 +150,16 @@ private fun DayMark(state: DayState) {
           color = colors.onSurface,
           maxLines = 1,
           softWrap = false,
+          modifier = Modifier.clearAndSetSemantics {},
         )
       DayState.Pending -> Box(Modifier.size(18.dp).border(2.dp, colors.primary, CircleShape))
-      DayState.NotDue -> Text("·", style = MaterialTheme.typography.bodyLarge, color = colors.outline)
+      DayState.NotDue ->
+        Text(
+          text = "·",
+          style = MaterialTheme.typography.bodyLarge,
+          color = colors.outline,
+          modifier = Modifier.clearAndSetSemantics {},
+        )
     }
   }
 }

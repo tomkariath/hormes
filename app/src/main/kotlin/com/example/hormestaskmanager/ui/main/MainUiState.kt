@@ -11,6 +11,7 @@ import com.example.hormestaskmanager.domain.TaskWithHistory
 import com.example.hormestaskmanager.domain.TodayProgress
 import com.example.hormestaskmanager.domain.isInToday
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * A repeating task with the entry to show: the one that is due or was completed today, or else the
@@ -114,14 +115,20 @@ private fun goodToDoState(tasks: List<TaskWithHistory>, today: LocalDate): GoodT
 
 /** Null if the task has no schedule. */
 internal fun TaskWithHistory.toRoutineItem(today: LocalDate): RoutineItem? {
-  val (rule, startDate) = task.schedule ?: return null
+  val rule = task.schedule?.rule ?: return null
   val entry = occurrences.lastOrNull { it.isInToday(today) } ?: open ?: return null
   return RoutineItem(
     task = task,
     rule = rule,
     entry = entry,
     score = ScoreCalculator.score(occurrences, today),
-    days = RecentDays.cells(occurrences, startDate, today),
+    days =
+      RecentDays.cells(
+        occurrences = occurrences,
+        createdOn = task.createdAt.atZone(ZoneId.systemDefault()).toLocalDate(),
+        today = today,
+        timesPerDay = (rule as? RepeatRule.TimesPerDay)?.times ?: 1,
+      ),
     nextDue = open?.dueDate?.takeIf { it > today },
   )
 }

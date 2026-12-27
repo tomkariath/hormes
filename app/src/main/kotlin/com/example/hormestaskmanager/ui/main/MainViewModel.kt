@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.hormestaskmanager.HormesApp
 import com.example.hormestaskmanager.data.DeletedTask
+import com.example.hormestaskmanager.data.EditedDay
 import com.example.hormestaskmanager.data.TaskRepository
 import com.example.hormestaskmanager.domain.TaskDraft
 import com.example.hormestaskmanager.domain.TaskKind
@@ -40,6 +41,15 @@ sealed interface MainMessage {
   /** A repeating task was marked done, or its count went up. Undo with [MainViewModel.setDone]. */
   data class Completed(val id: Long, val title: String, val done: Int, val required: Int) :
     MainMessage
+
+  /** A past day was changed. Can be undone with [MainViewModel.restore]. */
+  data class DayChanged(
+    val edited: EditedDay,
+    val title: String,
+    val date: LocalDate,
+    val done: Int,
+    val required: Int,
+  ) : MainMessage
 
   /** A repeating task can't be marked done before [date]. */
   data class NotDueYet(val date: LocalDate) : MainMessage
@@ -159,6 +169,31 @@ class MainViewModel(private val repository: TaskRepository, private val clock: C
 
   fun delete(id: Long) {
     viewModelScope.launch { repository.delete(id)?.let { messageChannel.send(MainMessage.Deleted(it)) } }
+  }
+
+  /** Records whether [item] was done on a past day. */
+  fun setDayDone(item: RoutineItem, date: LocalDate, done: Boolean) {
+    refreshToday()
+    viewModelScope.launch {
+      repository.setDayDone(item.task.id, date, done)?.let {
+        val count = if (done) 1 else 0
+        messageChannel.send(MainMessage.DayChanged(it, item.task.title, date, count, required = 1))
+      }
+    }
+  }
+
+  /** Sets how often [item] was done on a past day. */
+  fun setDayCount(item: RoutineItem, date: LocalDate, count: Int, required: Int) {
+    refreshToday()
+    viewModelScope.launch {
+      repository.setDayCount(item.task.id, date, count)?.let {
+        messageChannel.send(MainMessage.DayChanged(it, item.task.title, date, count, required))
+      }
+    }
+  }
+
+  fun restore(day: EditedDay) {
+    viewModelScope.launch { repository.restore(day) }
   }
 
   fun restore(task: DeletedTask) {

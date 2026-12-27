@@ -60,7 +60,8 @@ object Reconciler {
   }
 
   /**
-   * Replaces the open entry after the rule was edited, counting from [today]. History is kept, and
+   * Replaces the open entry after the rule was edited, counting from [today], or from the last
+   * completion if the new rule does that and the date is still to come. History is kept, and
    * a day that already has a finished entry is not made due again. Call [reconcile] with the old
    * rule first, so that anything already missed is recorded.
    */
@@ -73,7 +74,10 @@ object Reconciler {
     val finishedDates =
       occurrences.filter { it.status != OccurrenceStatus.OPEN }.mapTo(mutableSetOf()) { it.dueDate }
 
-    var due = newRule.firstDueOnOrAfter(today)
+    val lastDone = occurrences.mapNotNull { it.completedOn }.maxOrNull()
+    val afterLastDone =
+      lastDone?.takeIf { newRule.countsFromCompletion }?.let { newRule.nextDueAfter(it) }
+    var due = newRule.firstDueOnOrAfter(maxOf(today, afterLastDone ?: today))
     while (due in finishedDates) due = newRule.nextDueAfter(due)
 
     var entry = newRule.newEntry(due)
@@ -103,9 +107,8 @@ object Reconciler {
     return if (next != null && next >= startDate) next else rule.firstDueOnOrAfter(startDate)
   }
 
-  /** Every-X-days counts from the completion date. The other rules stay on the calendar. */
   private fun RepeatRule.countFrom(finished: Occurrence): LocalDate =
-    if (this is RepeatRule.EveryNDays) finished.completedOn ?: finished.dueDate
+    if (countsFromCompletion) finished.completedOn ?: finished.dueDate
     else finished.dueDate
 
   private fun RepeatRule.newEntry(due: LocalDate) =

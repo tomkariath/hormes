@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.hormestaskmanager.R
+import com.example.hormestaskmanager.domain.DayCell
 import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.ui.DaysHeader
 import com.example.hormestaskmanager.ui.EmptyMessage
@@ -31,6 +32,7 @@ import kotlin.math.roundToInt
 fun TodayPage(
   state: MainUiState,
   onDoneChange: (Long, Boolean) -> Unit,
+  onDayEdit: (RoutineItem, DayCell) -> Unit,
   onTaskClick: (Long) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -53,6 +55,7 @@ fun TodayPage(
       item = item,
       today = state.today,
       onDoneChange = { onDoneChange(item.task.id, it) },
+      onDayEdit = { onDayEdit(item, it) },
       onClick = { onTaskClick(item.task.id) },
       modifier = rowModifier,
     )

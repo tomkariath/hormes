@@ -115,6 +115,22 @@ class HormesDatabaseTest {
     assertEquals(rules.map { Schedule(it, start) }, entities.map { it.toDomain() })
   }
 
+  @Test
+  fun rulesWithoutAFixedDay_surviveTheRoundTrip() {
+    val start = LocalDate.parse("2027-01-31")
+    val rules =
+      listOf(
+        RepeatRule.AfterCompletion(RepeatRule.Period.WEEK),
+        RepeatRule.AfterCompletion(RepeatRule.Period.MONTH),
+        RepeatRule.AfterCompletion(RepeatRule.Period.MONTH, 6),
+        RepeatRule.AfterCompletion(RepeatRule.Period.YEAR),
+      )
+    assertEquals(
+      rules.map { Schedule(it, start) },
+      rules.map { Schedule(it, start).toEntity().toDomain() },
+    )
+  }
+
   private companion object {
     const val DB = "migration-test.db"
   }

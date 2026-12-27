@@ -17,12 +17,19 @@ import java.time.temporal.ChronoUnit
  */
 sealed interface RepeatRule {
 
+  /**
+   * True if the next due date is counted from the day the task was last done, false if it stays on
+   * the calendar.
+   */
+  val countsFromCompletion: Boolean
+    get() = false
+
   /** The first due date on or after [date]. Returns [date] itself if it is a due date. */
   fun firstDueOnOrAfter(date: LocalDate): LocalDate
 
   /**
-   * The next due date strictly after [date]. For [EveryNDays], [date] is the date to count from
-   * (the completion date, or the due date when the entry is missed).
+   * The next due date strictly after [date]. If the rule [countsFromCompletion], [date] is the date
+   * to count from: the completion date, or the due date when the entry is missed.
    */
   fun nextDueAfter(date: LocalDate): LocalDate = firstDueOnOrAfter(date.plusDays(1))
 
@@ -58,9 +65,41 @@ sealed interface RepeatRule {
       require(days >= 1) { "days must be at least 1, was $days" }
     }
 
+    override val countsFromCompletion
+      get() = true
+
     override fun firstDueOnOrAfter(date: LocalDate): LocalDate = date
 
     override fun nextDueAfter(date: LocalDate): LocalDate = date.plusDays(days.toLong())
+  }
+
+  enum class Period {
+    WEEK,
+    MONTH,
+    YEAR,
+  }
+
+  /**
+   * Due a week, some months or a year after the task was last done, on no fixed day. [count] can
+   * only be more than 1 for months.
+   */
+  data class AfterCompletion(val period: Period, val count: Int = 1) : RepeatRule {
+    init {
+      require(count >= 1) { "count must be at least 1, was $count" }
+      require(count == 1 || period == Period.MONTH) { "only months can have a count" }
+    }
+
+    override val countsFromCompletion
+      get() = true
+
+    override fun firstDueOnOrAfter(date: LocalDate): LocalDate = date
+
+    override fun nextDueAfter(date: LocalDate): LocalDate =
+      when (period) {
+        Period.WEEK -> date.plusWeeks(1)
+        Period.MONTH -> date.plusMonths(count.toLong())
+        Period.YEAR -> date.plusYears(1)
+      }
   }
 
   /** Due on [dayOfMonth] each month, or the month's last day if it is shorter. */

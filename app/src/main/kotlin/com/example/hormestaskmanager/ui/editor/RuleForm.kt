@@ -24,10 +24,12 @@ data class RuleForm(
   val option: RepeatOption,
   /** The X in X times a day, every X days and every X months, as typed. */
   val count: String,
+  /** Empty means no fixed day. */
   val weekdays: Set<DayOfWeek>,
-  /** As typed. */
+  /** As typed. Blank means no fixed day, except with a [month]. */
   val dayOfMonth: String,
-  val month: Month,
+  /** For a yearly rule. Null means no fixed date. */
+  val month: Month?,
 ) : Serializable {
 
   /** The rule, or null if something is missing or out of range. */
@@ -38,28 +40,36 @@ data class RuleForm(
       RepeatOption.DAILY -> RepeatRule.Daily
       RepeatOption.TIMES_PER_DAY -> x?.let { RepeatRule.TimesPerDay(it) }
       RepeatOption.WEEKDAYS ->
-        weekdays.takeIf { it.isNotEmpty() }?.let { RepeatRule.Weekdays(it) }
+        if (weekdays.isEmpty()) RepeatRule.AfterCompletion(RepeatRule.Period.WEEK)
+        else RepeatRule.Weekdays(weekdays)
       RepeatOption.EVERY_N_DAYS -> x?.let { RepeatRule.EveryNDays(it) }
-      RepeatOption.MONTHLY -> day?.let { RepeatRule.Monthly(it) }
+      RepeatOption.MONTHLY ->
+        if (dayOfMonth.isBlank()) RepeatRule.AfterCompletion(RepeatRule.Period.MONTH)
+        else day?.let { RepeatRule.Monthly(it) }
       RepeatOption.EVERY_N_MONTHS ->
-        if (x != null && day != null) RepeatRule.EveryNMonths(x, day, startDate) else null
+        when {
+          x == null -> null
+          dayOfMonth.isBlank() -> RepeatRule.AfterCompletion(RepeatRule.Period.MONTH, x)
+          else -> day?.let { RepeatRule.EveryNMonths(x, it, startDate) }
+        }
       RepeatOption.YEARLY ->
-        day?.takeIf { it <= month.maxLength() }?.let { RepeatRule.Yearly(month, it) }
+        if (month == null) RepeatRule.AfterCompletion(RepeatRule.Period.YEAR)
+        else day?.takeIf { it <= month.maxLength() }?.let { RepeatRule.Yearly(month, it) }
     }
   }
 
   companion object {
     const val MAX_COUNT = 999
 
-    /** The form for [rule], or for a new routine. Unused fields default to [today]'s values. */
-    fun from(rule: RepeatRule?, today: LocalDate): RuleForm {
+    /** The form for [rule], or for a new routine. Days are optional, so they start empty. */
+    fun from(rule: RepeatRule?): RuleForm {
       val base =
         RuleForm(
           option = RepeatOption.DAILY,
           count = "2",
-          weekdays = setOf(today.dayOfWeek),
-          dayOfMonth = today.dayOfMonth.toString(),
-          month = today.month,
+          weekdays = emptySet(),
+          dayOfMonth = "",
+          month = null,
         )
       return when (rule) {
         null,
@@ -69,6 +79,14 @@ data class RuleForm(
         is RepeatRule.Weekdays -> base.copy(option = RepeatOption.WEEKDAYS, weekdays = rule.days)
         is RepeatRule.EveryNDays ->
           base.copy(option = RepeatOption.EVERY_N_DAYS, count = rule.days.toString())
+        is RepeatRule.AfterCompletion ->
+          when (rule.period) {
+            RepeatRule.Period.WEEK -> base.copy(option = RepeatOption.WEEKDAYS)
+            RepeatRule.Period.MONTH ->
+              if (rule.count == 1) base.copy(option = RepeatOption.MONTHLY)
+              else base.copy(option = RepeatOption.EVERY_N_MONTHS, count = rule.count.toString())
+            RepeatRule.Period.YEAR -> base.copy(option = RepeatOption.YEARLY)
+          }
         is RepeatRule.Monthly ->
           base.copy(option = RepeatOption.MONTHLY, dayOfMonth = rule.dayOfMonth.toString())
         is RepeatRule.EveryNMonths ->

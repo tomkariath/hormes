@@ -10,9 +10,8 @@ import org.junit.Test
 
 class RuleFormTest {
 
-  /** A Wednesday. */
   private val today = LocalDate.parse("2027-01-20")
-  private val new = RuleForm.from(null, today)
+  private val new = RuleForm.from(null)
 
   @Test
   fun everyRule_survivesTheRoundTrip() {
@@ -26,18 +25,36 @@ class RuleFormTest {
         RepeatRule.EveryNMonths(3, 15, today),
         RepeatRule.Yearly(Month.FEBRUARY, 29),
       )
-    val forms = rules.map { RuleForm.from(it, today) }
+    val forms = rules.map { RuleForm.from(it) }
     assertEquals(RepeatOption.entries, forms.map { it.option })
     assertEquals(rules, forms.map { it.toRule(today) })
   }
 
   @Test
-  fun newForm_defaultsToToday_andEveryOptionIsValid() {
+  fun withoutADay_countsFromTheCompletion_andSurvivesTheRoundTrip() {
+    val options =
+      listOf(
+        RepeatOption.WEEKDAYS,
+        RepeatOption.MONTHLY,
+        RepeatOption.EVERY_N_MONTHS,
+        RepeatOption.YEARLY,
+      )
+    val rules =
+      listOf(
+        RepeatRule.AfterCompletion(RepeatRule.Period.WEEK),
+        RepeatRule.AfterCompletion(RepeatRule.Period.MONTH),
+        RepeatRule.AfterCompletion(RepeatRule.Period.MONTH, 2),
+        RepeatRule.AfterCompletion(RepeatRule.Period.YEAR),
+      )
+    assertEquals(rules, options.map { new.copy(option = it).toRule(today) })
+    assertEquals(options, rules.map { RuleForm.from(it).option })
+    assertEquals(rules, rules.map { RuleForm.from(it).toRule(today) })
+  }
+
+  @Test
+  fun newForm_isDaily_andEveryOptionIsValid() {
     assertEquals(RepeatRule.Daily, new.toRule(today))
-    val rules = RepeatOption.entries.map { new.copy(option = it).toRule(today) }
-    assertEquals(RepeatRule.Weekdays(setOf(DayOfWeek.WEDNESDAY)), rules[RepeatOption.WEEKDAYS.ordinal])
-    assertEquals(RepeatRule.Yearly(Month.JANUARY, 20), rules[RepeatOption.YEARLY.ordinal])
-    assertEquals(0, rules.count { it == null })
+    assertEquals(0, RepeatOption.entries.count { new.copy(option = it).toRule(today) == null })
   }
 
   @Test
@@ -49,10 +66,10 @@ class RuleFormTest {
       assertNull(rule(RepeatOption.EVERY_N_DAYS) { copy(count = count) })
       assertNull(rule(RepeatOption.EVERY_N_MONTHS) { copy(count = count) })
     }
-    for (day in listOf("", "0", "32")) {
+    for (day in listOf("0", "32")) {
       assertNull(rule(RepeatOption.MONTHLY) { copy(dayOfMonth = day) })
     }
-    assertNull(rule(RepeatOption.WEEKDAYS) { copy(weekdays = emptySet()) })
+    assertNull(rule(RepeatOption.YEARLY) { copy(month = Month.APRIL, dayOfMonth = "") })
     assertNull(rule(RepeatOption.YEARLY) { copy(month = Month.APRIL, dayOfMonth = "31") })
   }
 }

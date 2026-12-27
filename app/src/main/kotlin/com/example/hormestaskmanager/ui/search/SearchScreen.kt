@@ -36,12 +36,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.hormestaskmanager.R
+import com.example.hormestaskmanager.domain.DayCell
 import com.example.hormestaskmanager.domain.TaskKind
 import com.example.hormestaskmanager.ui.DaysHeader
 import com.example.hormestaskmanager.ui.EmptyMessage
 import com.example.hormestaskmanager.ui.RoutineRow
 import com.example.hormestaskmanager.ui.SectionHeader
 import com.example.hormestaskmanager.ui.SimpleTaskRow
+import com.example.hormestaskmanager.ui.main.RoutineItem
 
 /** Finds tasks in every list, including routines that aren't due today. */
 @Composable
@@ -51,6 +53,7 @@ fun SearchScreen(
   results: SearchResults?,
   snackbarHostState: SnackbarHostState,
   onDoneChange: (Long, Boolean) -> Unit,
+  onDayEdit: (RoutineItem, DayCell) -> Unit,
   onTaskClick: (Long) -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
@@ -69,7 +72,7 @@ fun SearchScreen(
       results == null -> Unit
       results.groups.isEmpty() ->
         EmptyMessage(stringResource(R.string.search_empty, results.query), content)
-      else -> ResultList(results, onDoneChange, onTaskClick, content)
+      else -> ResultList(results, onDoneChange, onDayEdit, onTaskClick, content)
     }
   }
 }
@@ -78,6 +81,7 @@ fun SearchScreen(
 private fun ResultList(
   results: SearchResults,
   onDoneChange: (Long, Boolean) -> Unit,
+  onDayEdit: (RoutineItem, DayCell) -> Unit,
   onTaskClick: (Long) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -92,6 +96,7 @@ private fun ResultList(
         if (scheduled != null) {
           RoutineRow(
             item = scheduled,
+            onDayEdit = { onDayEdit(scheduled, it) },
             today = results.today,
             onDoneChange = { onDoneChange(task.id, it) },
             onClick = { onTaskClick(task.id) },

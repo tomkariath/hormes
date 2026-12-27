@@ -26,6 +26,13 @@ fun ruleText(rule: RepeatRule): String {
       }
     is RepeatRule.EveryNDays ->
       pluralStringResource(R.plurals.rule_every_n_days, rule.days, rule.days)
+    is RepeatRule.AfterCompletion ->
+      when (rule.period) {
+        RepeatRule.Period.WEEK -> stringResource(R.string.repeat_weekdays)
+        RepeatRule.Period.MONTH ->
+          pluralStringResource(R.plurals.rule_months, rule.count, rule.count)
+        RepeatRule.Period.YEAR -> stringResource(R.string.repeat_yearly)
+      }
     is RepeatRule.Monthly -> stringResource(R.string.rule_monthly, rule.dayOfMonth)
     is RepeatRule.EveryNMonths ->
       pluralStringResource(

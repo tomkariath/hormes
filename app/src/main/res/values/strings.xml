@@ -61,6 +61,9 @@
     <string name="field_every_n_months">Repeat every (months)</string>
     <string name="field_month">Month</string>
     <string name="field_day_of_month">Day of the month</string>
+    <string name="field_day_of_month_optional">Day of the month (optional)</string>
+    <string name="no_fixed_date">No fixed date</string>
+    <string name="no_fixed_day_hint">Without a day, the next one counts from when you last did it</string>
     <string name="day_of_month_hint">Shorter months use their last day</string>
     <string name="repeat_daily">Every day</string>
     <string name="repeat_times_per_day">Several times a day</string>
@@ -83,6 +86,10 @@
         <item quantity="one">Every month on day %2$d</item>
         <item quantity="other">Every %1$d months on day %2$d</item>
     </plurals>
+    <plurals name="rule_months">
+        <item quantity="one">Every month</item>
+        <item quantity="other">Every %1$d months</item>
+    </plurals>
     <string name="rule_yearly">Every year on %1$s</string>
 
     <string name="progress">%1$d%% done today</string>
@@ -95,5 +102,11 @@
     <string name="day_partial">%1$d of %2$d</string>
     <string name="day_pending">not done yet</string>
     <string name="day_not_due">not due</string>
-    <string name="days_description">Today: %1$s. Last 3 days: done %2$d, partly done %3$d, missed %4$d.</string>
+    <string name="day_missed">missed</string>
+    <string name="day_description">%1$s: %2$s</string>
+    <string name="change_day">Change this day</string>
+    <string name="task_not_done">%1$s: not done</string>
+    <string name="title_and_day">%1$s, %2$s</string>
+    <string name="count_less">One less</string>
+    <string name="count_more">One more</string>
 </resources>

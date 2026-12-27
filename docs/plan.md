@@ -5,8 +5,10 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 
 ## Decisions from Q&A
 - **Good to Do** items always repeat and get full score tracking, like routines. They never appear in Today. An idea without a schedule is a one-time task without a due date.
-- **Day columns** (replaced the 7-day strip and the score on each row): name on the left, then a mark for today and each of the last 3 days, today first. ✓ done, ✗ missed, ○ due, · not due, or a count for X times a day. Days before a new task started show ✗. A completion counts on the day it was made. Tasks are still sorted by score.
+- **Day columns** (replaced the 7-day strip and the score on each row): name on the left, then a mark for today and each of the last 3 days, today first. ✓ done, ✗ missed, ○ due, · not due, or a count for X times a day. Days before a task was added show ✗. A completion counts on the day it was made. Tasks are still sorted by score.
 - **Choosing the kind**: the editor offers Routine, One-time and Good to Do for a new task on every tab, starting with the tab's own kind (Routine on Today). A routine and a Good to Do item can turn into each other later and keep their history.
+- **Correcting past days**: long-press a past day's mark to switch it between done and not done, or to set the count for X times a day (`DayEditor`). A completion on a day when nothing was due completes the previous missed or overdue entry late, or else is stored as an extra completion due that day. "Every X days" then counts from the corrected date.
+- **Days and dates are optional** for every week, month, few months and year. With one, the task stays on the calendar. Without one (`AfterCompletion`), it is next due a week, month, X months or year after it was last done, like every X days. Stored with the same rule types and an empty day, so there is no schema change.
 - **Marking done**: long-press a repeating task (again to undo); a tap opens it. One-time tasks keep a checkbox, with the due date on the right.
 - **Today layout**: a one-time tasks section on top (overdue first, then by due date), then routines sorted by score. Completed items move to a "Done today" group until midnight.
 - **Raise minSdk to 26** so we can use `java.time` without desugaring.
@@ -19,7 +21,7 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 - A day starts at local midnight. Dates are stored as local `LocalDate` epoch days, so DST does not matter.
 - **On time** = completed on or before the due date. **Late** = completed after it. A daily routine therefore can't be late: it becomes missed the next day.
 - A routine entry can be completed only once its due date has arrived (no early completion).
-- Anchors: "every week" uses the weekdays you pick, one or more (default: today's weekday). "Monthly" / "every X months" use a day of the month, with the 31st clamped to the month's last day. "Yearly" uses a month and day, with Feb 29 becoming Feb 28 in non-leap years. Clamping is always done from the original anchor, so dates don't drift (31 → 30 → 30).
+- Anchors: "every week" uses the weekdays you pick, if any. "Monthly" / "every X months" use a day of the month, with the 31st clamped to the month's last day. "Yearly" uses a month and day, with Feb 29 becoming Feb 28 in non-leap years. Clamping is always done from the original anchor, so dates don't drift (31 → 30 → 30).
 - "X times a day" is always daily.
 - Undo of a routine reverts only its most recent completion. For X times a day, undo takes one off today's count. Delete is a hard delete with an "Undo" snackbar that re-inserts the row.
 - Dependency injection is a manual `AppContainer` in an `Application` subclass. No Hilt.

@@ -162,4 +162,17 @@ class RepeatRuleTest {
     assertThrows(IllegalArgumentException::class.java) { RepeatRule.Yearly(Month.FEBRUARY, 30) }
     assertThrows(IllegalArgumentException::class.java) { RepeatRule.Yearly(Month.APRIL, 31) }
   }
+
+  @Test
+  fun afterCompletion_countsFromTheGivenDate() {
+    fun next(period: RepeatRule.Period, date: String, count: Int = 1) =
+      RepeatRule.AfterCompletion(period, count).nextDueAfter(d(date))
+    assertEquals(d("2027-01-14"), next(RepeatRule.Period.WEEK, "2027-01-07"))
+    assertEquals(d("2027-02-28"), next(RepeatRule.Period.MONTH, "2027-01-31"))
+    assertEquals(d("2027-04-15"), next(RepeatRule.Period.MONTH, "2027-01-15", count = 3))
+    assertEquals(d("2029-02-28"), next(RepeatRule.Period.YEAR, "2028-02-29"))
+    assertThrows(IllegalArgumentException::class.java) {
+      RepeatRule.AfterCompletion(RepeatRule.Period.WEEK, 2)
+    }
+  }
 }

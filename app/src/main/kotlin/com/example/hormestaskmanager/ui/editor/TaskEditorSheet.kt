@@ -123,7 +123,7 @@ private fun TaskEditor(
   }
   var reminder by rememberSaveable { mutableStateOf(task?.reminderMinute) }
   var ruleForm by rememberSaveable {
-    mutableStateOf(RuleForm.from(task?.schedule?.rule, today))
+    mutableStateOf(RuleForm.from(task?.schedule?.rule))
   }
   var startDate by rememberSaveable { mutableStateOf(today) }
   var pickingStart by rememberSaveable { mutableStateOf(false) }

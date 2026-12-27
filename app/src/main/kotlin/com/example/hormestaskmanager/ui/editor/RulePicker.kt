@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,7 +39,10 @@ private val RepeatOption.label: Int
       RepeatOption.YEARLY -> R.string.repeat_yearly
     }
 
-/** Picks one of the repeat options and shows only the fields it needs. */
+/**
+ * Picks one of the repeat options and shows only the fields it needs. Days and dates are optional:
+ * without one, the task counts from when it was last done.
+ */
 @Composable
 fun RulePicker(form: RuleForm, onChange: (RuleForm) -> Unit, modifier: Modifier = Modifier) {
   val locale = LocalConfiguration.current.locales[0]
@@ -54,11 +58,13 @@ fun RulePicker(form: RuleForm, onChange: (RuleForm) -> Unit, modifier: Modifier 
       RepeatOption.DAILY -> Unit
       RepeatOption.TIMES_PER_DAY -> CountField(form, R.string.field_times_per_day, onChange)
       RepeatOption.EVERY_N_DAYS -> CountField(form, R.string.field_every_n_days, onChange)
-      RepeatOption.WEEKDAYS ->
+      RepeatOption.WEEKDAYS -> {
         DayChips(form.weekdays) { day ->
           val days = if (day in form.weekdays) form.weekdays - day else form.weekdays + day
           onChange(form.copy(weekdays = days))
         }
+        if (form.weekdays.isEmpty()) NoFixedDayHint()
+      }
       RepeatOption.MONTHLY -> DayOfMonthField(form, onChange)
       RepeatOption.EVERY_N_MONTHS -> {
         CountField(form, R.string.field_every_n_months, onChange)
@@ -67,15 +73,28 @@ fun RulePicker(form: RuleForm, onChange: (RuleForm) -> Unit, modifier: Modifier 
       RepeatOption.YEARLY -> {
         MenuRow(
           label = stringResource(R.string.field_month),
-          options = Month.entries,
+          options = listOf(null) + Month.entries,
           selected = form.month,
-          text = { it.getDisplayName(TextStyle.FULL_STANDALONE, locale) },
-          onSelect = { onChange(form.copy(month = it)) },
+          text = {
+            it?.getDisplayName(TextStyle.FULL_STANDALONE, locale)
+              ?: stringResource(R.string.no_fixed_date)
+          },
+          // A month needs a day, so start with the first.
+          onSelect = { onChange(form.copy(month = it, dayOfMonth = form.dayOfMonth.ifBlank { "1" })) },
         )
-        DayOfMonthField(form, onChange)
+        if (form.month == null) NoFixedDayHint() else DayOfMonthField(form, onChange)
       }
     }
   }
+}
+
+@Composable
+private fun NoFixedDayHint() {
+  Text(
+    text = stringResource(R.string.no_fixed_day_hint),
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+  )
 }
 
 @Composable
@@ -130,17 +149,24 @@ private fun CountField(form: RuleForm, label: Int, onChange: (RuleForm) -> Unit)
 
 @Composable
 private fun DayOfMonthField(form: RuleForm, onChange: (RuleForm) -> Unit) {
-  val yearly = form.option == RepeatOption.YEARLY
-  val lastDay = if (yearly) form.month.maxLength() else 31
+  val month = form.month.takeIf { form.option == RepeatOption.YEARLY }
+  val noFixedDay = month == null && form.dayOfMonth.isBlank()
+  val lastDay = month?.maxLength() ?: 31
   val day = form.dayOfMonth.toIntOrNull() ?: 0
   NumberField(
     value = form.dayOfMonth,
     onValueChange = { onChange(form.copy(dayOfMonth = it)) },
-    label = stringResource(R.string.field_day_of_month),
+    label = stringResource(
+        if (month == null) R.string.field_day_of_month_optional else R.string.field_day_of_month
+      ),
     maxDigits = 2,
-    isError = day !in 1..lastDay,
+    isError = !noFixedDay && day !in 1..lastDay,
     hint =
-      if (!yearly && day in 29..31) stringResource(R.string.day_of_month_hint) else null,
+      when {
+        noFixedDay -> stringResource(R.string.no_fixed_day_hint)
+        month == null && day in 29..31 -> stringResource(R.string.day_of_month_hint)
+        else -> null
+      },
   )
 }
 

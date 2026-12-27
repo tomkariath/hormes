@@ -280,4 +280,30 @@ class TaskRepositoryTest {
       }
     }
   }
+
+  @Test
+  fun pastDay_canBeChanged_andRestored() = runBlocking {
+    val id = repository.create(routine(RepeatRule.EveryNDays(5)))
+    repository.complete(id)
+    clock.date = day(3)
+    val before = task(id)
+    val edited = repository.setDayDone(id, day(2), done = true)!!
+    assertEquals(listOf(day(0) to ON_TIME, day(2) to ON_TIME, day(7) to OPEN), history(id))
+    repository.restore(edited)
+    assertEquals(before, task(id))
+    // Today is changed with complete and undoComplete.
+    assertNull(repository.setDayDone(id, day(3), done = true))
+  }
+
+  @Test
+  fun pastCount_canBeChanged_beforeTheTaskWasAddedToo() = runBlocking {
+    val id = repository.create(routine(RepeatRule.TimesPerDay(3)))
+    repository.setDayCount(id, day(-1), 2)
+    repository.setDayCount(id, day(-1), 3)
+    val entry = task(id).occurrences.first()
+    assertEquals(listOf(day(-1), 3, 3), listOf(entry.dueDate, entry.doneCount, entry.requiredCount))
+    assertEquals(0, task(id).open!!.doneCount)
+    repository.setDayCount(id, day(-1), 0)
+    assertEquals(listOf(day(0) to OPEN), history(id))
+  }
 }

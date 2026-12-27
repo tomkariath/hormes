@@ -153,6 +153,30 @@ class ReconcilerTest {
   }
 
   @Test
+  fun weeklyWithoutADay_countsFromTheCompletion_andIsMissedAfterAWeek() {
+    val task = Task(RepeatRule.AfterCompletion(RepeatRule.Period.WEEK))
+    task.complete(day(2))
+    assertEquals(listOf(day(0) to LATE, day(9) to OPEN), task.summary())
+    task.reconcile(day(15))
+    assertEquals(day(9), task.open.dueDate)
+    task.reconcile(day(16))
+    assertEquals(listOf(day(0) to LATE, day(9) to MISSED, day(16) to OPEN), task.summary())
+  }
+
+  @Test
+  fun editingToARuleWithoutADay_countsFromTheLastCompletion() {
+    val yearly = RepeatRule.AfterCompletion(RepeatRule.Period.YEAR)
+    val done = Task(RepeatRule.Weekdays(setOf(MONDAY)))
+    done.complete(day(0))
+    done.edit(yearly, day(3))
+    assertEquals(day0.plusYears(1), done.open.dueDate)
+
+    val neverDone = Task(RepeatRule.Weekdays(setOf(MONDAY)))
+    neverDone.edit(yearly, day(3))
+    assertEquals(day(3), neverDone.open.dueDate)
+  }
+
+  @Test
   fun timesPerDay_closesYesterdayAndStartsAgain() {
     val task = Task(RepeatRule.TimesPerDay(3))
     task.complete(day(0))
@@ -246,11 +270,12 @@ class ReconcilerTest {
   }
 
   private fun randomRule(random: Random, anchor: LocalDate): RepeatRule =
-    when (random.nextInt(8)) {
+    when (random.nextInt(9)) {
       0 -> RepeatRule.Daily
       1 -> RepeatRule.TimesPerDay(random.nextInt(1, 5))
       2 -> RepeatRule.Weekdays(DayOfWeek.entries.shuffled(random).take(random.nextInt(1, 8)).toSet())
       3 -> RepeatRule.Weekdays(setOf(DayOfWeek.entries.random(random)))
+      8 -> RepeatRule.AfterCompletion(RepeatRule.Period.entries.random(random))
       4 -> RepeatRule.EveryNDays(random.nextInt(1, 30))
       5 -> RepeatRule.Monthly(random.nextInt(1, 32))
       6 -> RepeatRule.EveryNMonths(random.nextInt(1, 7), random.nextInt(1, 32), anchor)

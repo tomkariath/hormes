@@ -39,8 +39,9 @@ data class RepeatRuleEntity(
   val type: RuleType,
   /** The X in X times a day, every X days and every X months. Otherwise 1. */
   val interval: Int = 1,
-  /** Bitmask: Monday is bit 0, Sunday is bit 6. */
+  /** Bitmask: Monday is bit 0, Sunday is bit 6. A WEEKDAYS rule with 0 has no fixed day. */
   val weekdays: Int = 0,
+  /** Null in a MONTHLY, EVERY_N_MONTHS or YEARLY rule means that it has no fixed day. */
   val dayOfMonth: Int? = null,
   val month: Int? = null,
   val anchorDate: LocalDate,

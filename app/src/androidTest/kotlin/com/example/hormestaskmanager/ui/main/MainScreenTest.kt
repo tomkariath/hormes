@@ -5,7 +5,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher.Companion.expectValue
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
@@ -27,8 +29,10 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -125,7 +129,6 @@ class MainScreenTest {
   @Test
   fun routineNotDueToday_saysWhenItIsNextDue() {
     val tomorrow = LocalDate.now(clock).plusDays(1).dayOfWeek
-    val today = LocalDate.now(clock).dayOfWeek
     fun chip(day: DayOfWeek) =
       rule.onNodeWithText(day.getDisplayName(TextStyle.SHORT, Locale.getDefault()))
     waitForText("Nothing due today")
@@ -133,8 +136,8 @@ class MainScreenTest {
     rule.onNodeWithText("Title").performTextInput("Bins")
     rule.onNodeWithText("Every day").performClick()
     rule.onNodeWithText("Every week").performClick()
-    chip(today).performScrollTo().performClick()
-    rule.onNodeWithText("Save").performScrollTo().assertIsNotEnabled()
+    // The day is optional.
+    rule.onNodeWithText("Save").performScrollTo().assertIsEnabled()
     chip(tomorrow).performScrollTo().performClick()
     rule.onNodeWithText("Save").performScrollTo().performClick()
     rule.waitUntilAtLeastOneExists(hasText("Saved. Next due", substring = true), 5_000)
@@ -207,5 +210,49 @@ class MainScreenTest {
     rule.onNodeWithText("Today").performClick()
     waitForText("0% done today")
     rule.onNodeWithText("Stretch").assertExists()
+  }
+
+  @Test
+  fun pastDay_longPressChangesIt_andUndoRestoresIt() {
+    runBlocking { repository.create(TaskDraft(TaskKind.ROUTINE, "Run", rule = RepeatRule.Daily)) }
+    fun waitForDay(state: String) =
+      rule.waitUntilAtLeastOneExists(hasContentDescription("Yesterday: $state"), 5_000)
+    fun longPress() =
+      rule.onNodeWithContentDescription("Yesterday", substring = true).performTouchInput { longClick() }
+    waitForDay("missed")
+    longPress()
+    waitForDay("done")
+    rule.onNodeWithText("Undo").performClick()
+    waitForDay("missed")
+    rule.onNodeWithText("0% done today").assertExists()
+
+    // A tap still opens the task.
+    rule.onNodeWithContentDescription("Yesterday: missed").performClick()
+    waitForText("Edit task")
+  }
+
+  @Test
+  fun pastDay_ofATimesPerDayTask_opensACounter() {
+    runBlocking {
+      repository.create(TaskDraft(TaskKind.ROUTINE, "Water", rule = RepeatRule.TimesPerDay(3)))
+    }
+    rule.waitUntilAtLeastOneExists(hasContentDescription("Yesterday: missed"), 5_000)
+    rule.onNodeWithContentDescription("Yesterday: missed").performTouchInput { longClick() }
+    repeat(2) { rule.onNodeWithContentDescription("One more").performClick() }
+    rule.onNodeWithText("Save").performClick()
+    rule.waitUntilAtLeastOneExists(hasContentDescription("Yesterday: 2 of 3"), 5_000)
+  }
+
+  @Test
+  fun everyMonth_withoutADay_isNextDueAMonthAfterItIsDone() {
+    runBlocking {
+      val rule = RepeatRule.AfterCompletion(RepeatRule.Period.MONTH)
+      repository.create(TaskDraft(TaskKind.ROUTINE, "Descale kettle", rule = rule))
+    }
+    waitForText("Every month")
+    rule.onNodeWithText("Descale kettle").performTouchInput { longClick() }
+    waitForText("Done today")
+    val open = runBlocking { repository.search("kettle").first().single().open!! }
+    assertEquals(LocalDate.now(clock).plusMonths(1), open.dueDate)
   }
 }

@@ -2,11 +2,13 @@ package com.example.hormestaskmanager.data
 
 import androidx.room.withTransaction
 import com.example.hormestaskmanager.data.db.HormesDatabase
+import com.example.hormestaskmanager.data.db.OccurrenceEntity
 import com.example.hormestaskmanager.data.db.TaskEntity
 import com.example.hormestaskmanager.data.db.TaskWithOccurrences
 import com.example.hormestaskmanager.data.db.toDomain
 import com.example.hormestaskmanager.data.db.toEntity
 import com.example.hormestaskmanager.domain.Change
+import com.example.hormestaskmanager.domain.DayEditor
 import com.example.hormestaskmanager.domain.Occurrence
 import com.example.hormestaskmanager.domain.OccurrenceStatus
 import com.example.hormestaskmanager.domain.Reconciler
@@ -22,6 +24,10 @@ import kotlinx.coroutines.flow.map
 
 /** A deleted task with its history, kept in memory so the delete can be undone. */
 class DeletedTask internal constructor(internal val row: TaskWithOccurrences)
+
+/** A task's occurrences before a past day was changed, so the change can be undone. */
+class EditedDay
+internal constructor(internal val taskId: Long, internal val before: List<OccurrenceEntity>)
 
 /**
  * The only way to read and change tasks. Each change runs in one transaction, together with the
@@ -179,6 +185,47 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
       apply(id, listOfNotNull(open?.let { Change.Delete(it) }, Change.Update(reopened)))
       reconcile(id)
       true
+    }
+
+  /** Records whether a repeating task was done on a past [date]. Null if the day isn't over. */
+  suspend fun setDayDone(id: Long, date: LocalDate, done: Boolean): EditedDay? =
+    editDay(id, date) { if (done) markDone(it, date) else markNotDone(it, date) }
+
+  /** Sets the count of an X-times-a-day task on a past [date]. Null if the day isn't over. */
+  suspend fun setDayCount(id: Long, date: LocalDate, count: Int): EditedDay? =
+    editDay(id, date) { setCount(it, date, count) }
+
+  suspend fun restore(edited: EditedDay) {
+    database.withTransaction {
+      dao.get(edited.taskId)?.occurrences?.forEach { dao.delete(it) }
+      dao.insert(edited.before)
+      reconcile(edited.taskId)
+    }
+  }
+
+  private suspend fun editDay(
+    id: Long,
+    date: LocalDate,
+    change: DayEditor.(List<Occurrence>) -> List<Occurrence>,
+  ): EditedDay? =
+    database.withTransaction {
+      if (date >= today()) return@withTransaction null
+      reconcile(id)
+      val row = requireTask(id)
+      val schedule = row.task.rule?.toDomain() ?: return@withTransaction null
+      val createdOn = row.task.createdAt.atZone(clock.zone).toLocalDate()
+      val before = row.toDomain().occurrences
+      val after = DayEditor(schedule.rule, schedule.startDate, createdOn).change(before)
+
+      // Deletes come first, because a new entry can have the due date of a deleted one.
+      val keptIds = after.map { it.id }.toSet()
+      before.filter { it.id !in keptIds }.forEach { dao.delete(it.toEntity(id)) }
+      // The time of day of a corrected completion isn't known, so completedAt is left empty.
+      (after - before.toSet()).forEach {
+        if (it.id == 0L) dao.insert(it.toEntity(id)) else dao.update(it.toEntity(id))
+      }
+      reconcile(id)
+      EditedDay(id, row.occurrences)
     }
 
   /** Brings every repeating task up to date. Call it when the app starts or the date changes. */

@@ -55,6 +55,14 @@ fun Schedule.toEntity(): RepeatRuleEntity {
     is RepeatRule.TimesPerDay -> base.copy(type = RuleType.TIMES_PER_DAY, interval = rule.times)
     is RepeatRule.Weekdays -> base.copy(type = RuleType.WEEKDAYS, weekdays = rule.days.toMask())
     is RepeatRule.EveryNDays -> base.copy(type = RuleType.EVERY_N_DAYS, interval = rule.days)
+    is RepeatRule.AfterCompletion ->
+      when (rule.period) {
+        RepeatRule.Period.WEEK -> base.copy(type = RuleType.WEEKDAYS)
+        RepeatRule.Period.MONTH ->
+          if (rule.count == 1) base.copy(type = RuleType.MONTHLY)
+          else base.copy(type = RuleType.EVERY_N_MONTHS, interval = rule.count)
+        RepeatRule.Period.YEAR -> base.copy(type = RuleType.YEARLY)
+      }
     is RepeatRule.Monthly -> base.copy(type = RuleType.MONTHLY, dayOfMonth = rule.dayOfMonth)
     is RepeatRule.EveryNMonths ->
       base.copy(
@@ -72,19 +80,26 @@ fun Schedule.toEntity(): RepeatRuleEntity {
 }
 
 fun RepeatRuleEntity.toDomain(): Schedule {
-  fun <T : Any> T?.orMissing(column: String): T =
-    requireNotNull(this) { "a $type rule needs $column" }
   val rule =
     when (type) {
       RuleType.DAILY -> RepeatRule.Daily
       RuleType.TIMES_PER_DAY -> RepeatRule.TimesPerDay(interval)
-      RuleType.WEEKDAYS -> RepeatRule.Weekdays(weekdays.toDays())
+      RuleType.WEEKDAYS ->
+        if (weekdays == 0) RepeatRule.AfterCompletion(RepeatRule.Period.WEEK)
+        else RepeatRule.Weekdays(weekdays.toDays())
       RuleType.EVERY_N_DAYS -> RepeatRule.EveryNDays(interval)
-      RuleType.MONTHLY -> RepeatRule.Monthly(dayOfMonth.orMissing("dayOfMonth"))
+      RuleType.MONTHLY ->
+        dayOfMonth?.let { RepeatRule.Monthly(it) }
+          ?: RepeatRule.AfterCompletion(RepeatRule.Period.MONTH)
       RuleType.EVERY_N_MONTHS ->
-        RepeatRule.EveryNMonths(interval, dayOfMonth.orMissing("dayOfMonth"), anchorDate)
+        dayOfMonth?.let { RepeatRule.EveryNMonths(interval, it, anchorDate) }
+          ?: RepeatRule.AfterCompletion(RepeatRule.Period.MONTH, interval)
       RuleType.YEARLY ->
-        RepeatRule.Yearly(Month.of(month.orMissing("month")), dayOfMonth.orMissing("dayOfMonth"))
+        if (month == null || dayOfMonth == null) {
+          RepeatRule.AfterCompletion(RepeatRule.Period.YEAR)
+        } else {
+          RepeatRule.Yearly(Month.of(month), dayOfMonth)
+        }
     }
   return Schedule(rule, anchorDate)
 }

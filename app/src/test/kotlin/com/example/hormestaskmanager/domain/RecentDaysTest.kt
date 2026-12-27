@@ -18,8 +18,8 @@ class RecentDaysTest {
 
   private fun ago(days: Int): LocalDate = today.minusDays(days.toLong())
 
-  private fun states(vararg entries: Occurrence, start: LocalDate = ago(30)) =
-    RecentDays.cells(entries.toList(), start, today).map { it.state }
+  private fun states(vararg entries: Occurrence, created: LocalDate = ago(30)) =
+    RecentDays.cells(entries.toList(), created, today).map { it.state }
 
   @Test
   fun coversTodayAndThreeDaysBefore_todayFirst() {
@@ -69,24 +69,15 @@ class RecentDaysTest {
   }
 
   @Test
-  fun daysBeforeTheTaskStarted_areMissed_notBlank() {
+  fun daysBeforeTheTaskWasAdded_areMissed_notBlank() {
     val missed = List(3) { DayState.Missed }
-    assertEquals(listOf(DayState.Pending) + missed, states(Occurrence(today), start = today))
+    assertEquals(listOf(DayState.Pending) + missed, states(Occurrence(today), created = today))
     // Not due until later, so only today is blank.
-    assertEquals(listOf(DayState.NotDue) + missed, states(Occurrence(ago(-4)), start = today))
+    assertEquals(listOf(DayState.NotDue) + missed, states(Occurrence(ago(-4)), created = today))
     // Two days after it was added, the days since then weren't due.
     assertEquals(
       listOf(DayState.NotDue, DayState.NotDue, DayState.NotDue, DayState.Missed),
-      states(Occurrence(ago(-2)), start = ago(2)),
-    )
-  }
-
-  @Test
-  fun editingTheRule_doesNotAddMissedDays_toATaskWithHistory() {
-    val done = Occurrence(ago(9), ON_TIME, 1, completedOn = ago(9))
-    assertEquals(
-      listOf(DayState.Pending) + List(3) { DayState.NotDue },
-      states(done, Occurrence(today), start = today),
+      states(Occurrence(ago(-2)), created = ago(2)),
     )
   }
 

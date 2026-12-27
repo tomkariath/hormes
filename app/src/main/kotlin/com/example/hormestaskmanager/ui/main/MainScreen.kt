@@ -39,9 +39,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.hormestaskmanager.R
+import com.example.hormestaskmanager.domain.DayCell
+import com.example.hormestaskmanager.domain.DayState
 import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.domain.TaskKind
 import com.example.hormestaskmanager.domain.TaskWithHistory
+import com.example.hormestaskmanager.ui.CountDialog
 import com.example.hormestaskmanager.ui.editor.TaskEditorSheet
 import com.example.hormestaskmanager.ui.formatter
 import com.example.hormestaskmanager.ui.goodtodo.GoodToDoPage
@@ -75,6 +78,12 @@ fun MainScreen(
   val snackbarHostState = remember { SnackbarHostState() }
   var editing by rememberSaveable { mutableStateOf<Long?>(null) }
   var searching by rememberSaveable { mutableStateOf(false) }
+  // The past day of an X-times-a-day task whose count is being changed.
+  var countEdit by remember { mutableStateOf<Pair<RoutineItem, DayCell>?>(null) }
+  val onDayEdit: (RoutineItem, DayCell) -> Unit = { item, day ->
+    if (day.requiredCount > 1) countEdit = item to day
+    else viewModel.setDayDone(item, day.date, done = day.state != DayState.Done)
+  }
   // Kept here so that closing search returns to the same page.
   val pagerState = rememberPagerState { MainPage.entries.size }
 
@@ -83,6 +92,8 @@ fun MainScreen(
   val deletedMessage = stringResource(R.string.task_deleted)
   val undo = stringResource(R.string.undo)
   val doneMessage = stringResource(R.string.task_done)
+  val notDoneMessage = stringResource(R.string.task_not_done)
+  val dayTitle = stringResource(R.string.title_and_day)
   val countMessage = stringResource(R.string.counter_description)
   val notDueMessage = stringResource(R.string.not_due_until)
   val savedInMessage = stringResource(R.string.saved_in)
@@ -105,6 +116,17 @@ fun MainScreen(
           val result = snackbarHostState.showSnackbar(text, undo, duration = SnackbarDuration.Short)
           if (result == SnackbarResult.ActionPerformed) viewModel.setDone(message.id, false)
         }
+        is MainMessage.DayChanged -> {
+          val name = dayTitle.format(message.title, dateFormatter.format(message.date))
+          val text =
+            when {
+              message.required > 1 -> countMessage.format(name, message.done, message.required)
+              message.done > 0 -> doneMessage.format(name)
+              else -> notDoneMessage.format(name)
+            }
+          val result = snackbarHostState.showSnackbar(text, undo, duration = SnackbarDuration.Short)
+          if (result == SnackbarResult.ActionPerformed) viewModel.restore(message.edited)
+        }
         is MainMessage.NotDueYet ->
           snackbarHostState.showSnackbar(notDueMessage.format(dateFormatter.format(message.date)))
         is MainMessage.SavedIn ->
@@ -124,6 +146,7 @@ fun MainScreen(
       results = results,
       snackbarHostState = snackbarHostState,
       onDoneChange = viewModel::setDone,
+      onDayEdit = onDayEdit,
       onTaskClick = { editing = it },
       onClose = {
         searching = false
@@ -137,6 +160,7 @@ fun MainScreen(
       pagerState = pagerState,
       snackbarHostState = snackbarHostState,
       onDoneChange = viewModel::setDone,
+      onDayEdit = onDayEdit,
       onTaskClick = { editing = it },
       onAddClick = { page ->
         editing =
@@ -148,6 +172,17 @@ fun MainScreen(
       },
       onSearchClick = { searching = true },
       modifier = modifier,
+    )
+  }
+
+  countEdit?.let { (item, day) ->
+    CountDialog(
+      title = item.task.title,
+      day = dateFormatter.format(day.date),
+      done = day.doneCount,
+      required = day.requiredCount,
+      onSave = { viewModel.setDayCount(item, day.date, it, day.requiredCount) },
+      onDismiss = { countEdit = null },
     )
   }
 
@@ -186,6 +221,7 @@ private fun MainContent(
   pagerState: PagerState,
   snackbarHostState: SnackbarHostState,
   onDoneChange: (Long, Boolean) -> Unit,
+  onDayEdit: (RoutineItem, DayCell) -> Unit,
   onTaskClick: (Long) -> Unit,
   onAddClick: (MainPage) -> Unit,
   onSearchClick: () -> Unit,
@@ -235,9 +271,9 @@ private fun MainContent(
       // Blank until the first load.
       if (state != null) {
         when (pages[index]) {
-          MainPage.TODAY -> TodayPage(state, onDoneChange, onTaskClick)
+          MainPage.TODAY -> TodayPage(state, onDoneChange, onDayEdit, onTaskClick)
           MainPage.ONE_TIME -> OneTimePage(state, onDoneChange, onTaskClick)
-          MainPage.GOOD_TO_DO -> GoodToDoPage(state, onDoneChange, onTaskClick)
+          MainPage.GOOD_TO_DO -> GoodToDoPage(state, onDoneChange, onDayEdit, onTaskClick)
         }
       }
     }
@@ -267,6 +303,7 @@ private fun MainScreenPreview() {
       pagerState = rememberPagerState { MainPage.entries.size },
       snackbarHostState = SnackbarHostState(),
       onDoneChange = { _, _ -> },
+      onDayEdit = { _, _ -> },
       onTaskClick = {},
       onAddClick = {},
       onSearchClick = {},
