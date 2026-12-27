@@ -16,7 +16,7 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 - **Today layout**: a one-time tasks section on top (overdue first, then by due date), then routines sorted by score. Completed items move to a "Done today" group until midnight.
 - **Raise minSdk to 26** so we can use `java.time` without desugaring.
 - **Every X days, never completed**: if the entry is still open X days after its due date, mark it missed and open a new entry due that day.
-- **Reminders**: AlarmManager, exact when the user allows it, otherwise a ~10-minute window. One reminder time per task, including X-times-a-day routines.
+- **Reminders** come once per due date, for Good to Do items too, and not again while a task is overdue. AlarmManager, exact when the user allows it, otherwise a ~10-minute window. One reminder time per task, including X-times-a-day routines.
 - **Editing a rule** keeps the history. The open entry is replaced by the next due date under the new rule, counting from today.
 - **No routines screen**: a routine not due today is reachable only through search. New routines are created from the Today screen's add button.
 
@@ -110,6 +110,7 @@ History, the score and the 7-day strip are all derived from this table. Nothing 
 **M8 Reminders (AlarmManager).** *Why AlarmManager:* reminders must fire at a specific minute, and WorkManager is built for deferrable work that may run 15+ minutes late. AlarmManager is also part of the framework, so no new dependency.
 One alarm per task, set for the next time it is due and still undone. Use `setExactAndAllowWhileIdle` when `canScheduleExactAlarms()`, otherwise `setWindow` with a 10-minute window. Permissions: `POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`, `RECEIVE_BOOT_COMPLETED`. The receiver reconciles first, skips the notification if the task is done, posts it, then schedules the next one. Everything is rescheduled on boot, on time or time-zone change, and on app start (Auto Backup restores don't carry alarms).
 *Tests:* a pure `nextReminderAt(task, open, now)` (one-time without a due date → null; routine done today → next due date; X/day done < X → today). Manual check: post a notification on the emulator.
+*In the editor:* the app asks to show notifications when the first reminder time is picked. A hint under the reminder says if notifications are off or exact alarms aren't allowed (the default since Android 14), and opens the setting.
 
 **M9 Backup + hardening.** Configure `backup_rules.xml` / `data_extraction_rules.xml` to include the Room database (the template files are commented out today) and exclude nothing else. Midnight tick while the app is open. Empty states. Final lint pass.
 *Accept:* `adb shell bmgr backupnow` then restore brings tasks back (manual).

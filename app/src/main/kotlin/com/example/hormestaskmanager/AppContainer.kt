@@ -4,7 +4,11 @@ import android.content.Context
 import androidx.room.Room
 import com.example.hormestaskmanager.data.TaskRepository
 import com.example.hormestaskmanager.data.db.HormesDatabase
+import com.example.hormestaskmanager.reminders.Reminders
 import java.time.Clock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Manual dependency container, created once in [HormesApp]. The [clock] is injected everywhere so
@@ -23,4 +27,11 @@ class AppContainer(context: Context, val clock: Clock = SystemClock) {
   }
 
   val taskRepository: TaskRepository by lazy { TaskRepository(database, clock) }
+
+  val reminders: Reminders by lazy {
+    Reminders(context.applicationContext, taskRepository, clock)
+  }
+
+  /** For work that goes on after a screen is closed. */
+  val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 }

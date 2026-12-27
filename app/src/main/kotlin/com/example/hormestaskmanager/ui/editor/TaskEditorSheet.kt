@@ -147,6 +147,7 @@ private fun TaskEditor(
   // A reminder needs a day to fire on.
   val canRemind = repeats || due != null
 
+  val requestNotifications = rememberNotificationRequest()
   val titleFocus = remember { FocusRequester() }
   if (task == null) LaunchedEffect(Unit) { titleFocus.requestFocus() }
 
@@ -227,6 +228,7 @@ private fun TaskEditor(
       clearLabel = stringResource(R.string.clear_reminder),
       onClear = if (reminder == null) null else ({ reminder = null }),
     )
+    if (canRemind && reminder != null) ReminderHint()
     Row(verticalAlignment = Alignment.CenterVertically) {
       if (task != null) {
         TextButton(
@@ -268,7 +270,10 @@ private fun TaskEditor(
   if (pickingTime) {
     ReminderDialog(
       initial = reminder ?: DEFAULT_REMINDER_MINUTE,
-      onPick = { reminder = it },
+      onPick = {
+        reminder = it
+        requestNotifications()
+      },
       onDismiss = { pickingTime = false },
     )
   }

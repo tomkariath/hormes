@@ -33,6 +33,10 @@
     <string name="no_due_date">None</string>
     <string name="no_reminder">None</string>
     <string name="reminder_needs_date">Set a due date first</string>
+    <string name="reminder_channel">Task reminders</string>
+    <string name="reminder_count">Done today: %1$d of %2$d</string>
+    <string name="reminder_notifications_off">Notifications are off, so this won’t alert you. Tap to turn them on.</string>
+    <string name="reminder_inexact">This can come 10 minutes late, or later if the phone is idle. Tap to allow exact reminders.</string>
     <string name="clear_due_date">Clear due date</string>
     <string name="clear_reminder">Clear reminder</string>
     <string name="save">Save</string>
