@@ -20,11 +20,12 @@ data class Task(
   val createdAt: Instant,
   /** One-time tasks only. */
   val dueDate: LocalDate?,
-  /** Only for tasks without a schedule. A repeating task's completions are its occurrences. */
+  /** One-time tasks only. A repeating task's completions are its occurrences. */
   val completedAt: Instant?,
   val completedOn: LocalDate?,
   /** Minute of the day, 0 to 1439. */
   val reminderMinute: Int?,
+  /** Null for one-time tasks only. */
   val schedule: Schedule?,
 )
 
@@ -51,9 +52,9 @@ data class TaskDraft(
     }
     require(dueDate == null || kind == TaskKind.ONE_TIME) { "only one-time tasks have a due date" }
     when (kind) {
-      TaskKind.ROUTINE -> require(rule != null) { "a routine needs a repeat rule" }
+      TaskKind.ROUTINE,
+      TaskKind.GOOD_TO_DO -> require(rule != null) { "a $kind task needs a repeat rule" }
       TaskKind.ONE_TIME -> require(rule == null) { "a one-time task can't repeat" }
-      TaskKind.GOOD_TO_DO -> Unit
     }
   }
 }

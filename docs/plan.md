@@ -4,8 +4,9 @@
 Hormes is an offline Android app for daily routines and tasks. It runs in portrait only. Today the repo is a template: Compose, Navigation3 and a sample `DataRepository` / `MainScreen`, with `minSdk = 24`. There is no Room yet. This plan sets the v1 data model, including how repeat rules and completion history are stored. It then splits the work into small milestones that each build and run. The repeat logic and score logic are pure Kotlin with unit tests.
 
 ## Decisions from Q&A
-- **Good to Do** items with a schedule get full score tracking, like routines. They never appear in Today.
-- **7-day strip** = the last 7 calendar days. Days with nothing due are greyed.
+- **Good to Do** items always repeat and get full score tracking, like routines. They never appear in Today. An idea without a schedule is a one-time task without a due date.
+- **Day columns** (replaced the 7-day strip and the score on each row): name on the left, then a mark for each of the last 3 days and today. ✓ done, ✗ missed, ○ due, · not due, or a count for X times a day. A completion counts on the day it was made. Tasks are still sorted by score.
+- **Marking done**: long-press a repeating task (again to undo); a tap opens it. One-time tasks keep a checkbox, with the due date on the right.
 - **Today layout**: a one-time tasks section on top (overdue first, then by due date), then routines sorted by score. Completed items move to a "Done today" group until midnight.
 - **Raise minSdk to 26** so we can use `java.time` without desugaring.
 - **Every X days, never completed**: if the entry is still open X days after its due date, mark it missed and open a new entry due that day.
@@ -29,7 +30,7 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 
 Not added: WorkManager, Hilt, desugaring, any networking. The pager (`HorizontalPager`) is already part of Compose foundation.
 
-## Data model (Room, schema v1, `exportSchema = true` → `app/schemas/`)
+## Data model (Room, schema v2, `exportSchema = true` → `app/schemas/`)
 
 ### `tasks`
 | column | type | notes |
@@ -39,9 +40,9 @@ Not added: WorkManager, Hilt, desugaring, any networking. The pager (`Horizontal
 | title, notes | TEXT | `notes` nullable |
 | createdAt | Long (epoch ms) | |
 | dueDate | Long? (epochDay) | ONE_TIME only |
-| completedAt / completedOn | Long? ms / Long? epochDay | ONE_TIME, and GOOD_TO_DO without a schedule |
+| completedAt / completedOn | Long? ms / Long? epochDay | ONE_TIME only |
 | reminderMinute | Int? | minute of the day, 0–1439 |
-| **rule_type** | TEXT? enum | `DAILY`, `TIMES_PER_DAY`, `WEEKDAYS`, `EVERY_N_DAYS`, `MONTHLY`, `EVERY_N_MONTHS`, `YEARLY`; null = no repeat |
+| **rule_type** | TEXT? enum | `DAILY`, `TIMES_PER_DAY`, `WEEKDAYS`, `EVERY_N_DAYS`, `MONTHLY`, `EVERY_N_MONTHS`, `YEARLY`; null = no repeat (ONE_TIME only) |
 | rule_interval | Int | the "X" for times per day, every X days and every X months; otherwise 1 |
 | rule_weekdays | Int | bitmask, Mon = bit 0 … Sun = bit 6 (WEEKDAYS; a once-a-week rule has one bit) |
 | rule_dayOfMonth | Int? | 1–31 (MONTHLY, EVERY_N_MONTHS, YEARLY) |
@@ -68,7 +69,7 @@ History, the score and the 7-day strip are all derived from this table. Nothing 
 - `RepeatRule.nextDueAfter(date)` / `firstDueOnOrAfter(date)`: the fixed-calendar math with clamping.
 - `Reconciler.reconcile(task, occurrences, today): List<Change>`: a pure function. It closes past entries (MISSED / CLOSED), backfills a MISSED row for every due date skipped while the app was closed (capped at 366), and makes sure the correct OPEN entry exists. EVERY_N_DAYS follows its own rule: next due = completion date + X, and an entry still open at due + X becomes missed with a new entry due that day.
 - `ScoreCalculator.score(occurrences, today): Double?`: null means "New".
-- `WeekStrip.cells(rule, occurrences, today)`: 7 cells, each `NotDue`, `OnTime`, `Late`, `Missed`, `Partial(x/n)` or `Pending`.
+- `RecentDays.cells(occurrences, today)`: 4 cells (3 days and today), each `NotDue`, `Done`, `Missed`, `Partial(x/n)` or `Pending`.
 - `TodayProgress` = Σ (done fraction) / (number of items due today).
 - `Clock` is injected everywhere, so tests can fix today's date.
 
@@ -96,7 +97,7 @@ History, the score and the 7-day strip are all derived from this table. Nothing 
 **M5 Routines in Today.** Routine editor with a repeat-rule picker for all 7 types. Today screen: progress header, one-time section, routines sorted by score with a "New" badge, 7-day strip, X/day counter (tap +1, long-press undo), overdue label, "Done today" group, add button (routine or one-time).
 *Accept:* screenshot with mixed states. Changing the device date (or using a debug clock override) rolls the entries over correctly.
 
-**M6 Good to Do screen.** List with an optional schedule. Unscheduled items are a plain done/undone toggle. Scheduled items show their score, the strip and the next due date, and are confirmed to never show in Today.
+**M6 Good to Do screen.** Items repeat like routines, show the day columns and the next due date, and are confirmed to never show in Today.
 
 **M7 Search.** A search bar on the pager's top bar that queries the titles and notes of all task kinds (`LIKE` over Room, Flow), groups results by list, and opens the editor on tap. This is the only way to reach routines not due today.
 

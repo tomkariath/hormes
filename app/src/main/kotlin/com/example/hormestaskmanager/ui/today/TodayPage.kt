@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.Task
+import com.example.hormestaskmanager.ui.DaysHeader
 import com.example.hormestaskmanager.ui.EmptyMessage
 import com.example.hormestaskmanager.ui.RoutineRow
 import com.example.hormestaskmanager.ui.SectionHeader
@@ -64,11 +65,21 @@ fun TodayPage(
       items(state.todayOneTime, key = { it.id }) { oneTimeRow(it, Modifier.animateItem()) }
     }
     if (state.todayRoutines.isNotEmpty()) {
-      item(key = "routines") { SectionHeader(stringResource(R.string.section_routines)) }
+      item(key = "routines") {
+        DaysHeader(stringResource(R.string.section_routines), state.today)
+      }
       items(state.todayRoutines, key = { it.task.id }) { routineRow(it, Modifier.animateItem()) }
     }
     if (state.doneToday.isNotEmpty() || state.doneRoutines.isNotEmpty()) {
-      item(key = "done") { SectionHeader(stringResource(R.string.section_done_today)) }
+      item(key = "done") {
+        val title = stringResource(R.string.section_done_today)
+        // The day labels are only needed once.
+        if (state.todayRoutines.isEmpty() && state.doneRoutines.isNotEmpty()) {
+          DaysHeader(title, state.today)
+        } else {
+          SectionHeader(title)
+        }
+      }
       items(state.doneToday, key = { it.id }) { oneTimeRow(it, Modifier.animateItem()) }
       items(state.doneRoutines, key = { it.task.id }) { routineRow(it, Modifier.animateItem()) }
     }

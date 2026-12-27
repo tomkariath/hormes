@@ -30,6 +30,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -184,19 +185,13 @@ class TaskRepositoryTest {
   }
 
   @Test
-  fun goodToDo_scheduleCanBeAddedAndRemoved() = runBlocking {
-    val plain = TaskDraft(TaskKind.GOOD_TO_DO, "Stretch")
-    val id = repository.create(plain)
-    repository.complete(id)
-
-    repository.update(id, plain.copy(rule = RepeatRule.Daily))
-    assertNull(task(id).task.completedAt)
-    assertEquals(listOf(day(0) to OPEN), history(id))
-
-    repository.complete(id)
-    repository.update(id, plain)
-    assertNull(task(id).task.schedule)
-    assertEquals(listOf(day(0) to ON_TIME), history(id))
+  fun goodToDo_needsARule_andBehavesLikeARoutine() = runBlocking {
+    assertThrows(IllegalArgumentException::class.java) {
+      TaskDraft(TaskKind.GOOD_TO_DO, "Stretch")
+    }
+    val id = repository.create(TaskDraft(TaskKind.GOOD_TO_DO, "Stretch", rule = RepeatRule.Daily))
+    assertTrue(repository.complete(id))
+    assertEquals(listOf(day(0) to ON_TIME, day(1) to OPEN), history(id))
   }
 
   @Test
@@ -244,7 +239,7 @@ class TaskRepositoryTest {
   fun search_matchesTitleAndNotes_inEveryKind_byTitle() = runBlocking {
     repository.create(routine(RepeatRule.Daily, title = "Water plants"))
     repository.create(TaskDraft(TaskKind.ONE_TIME, "Call Sam", notes = "About the WATER bill"))
-    repository.create(TaskDraft(TaskKind.GOOD_TO_DO, "drink more water"))
+    repository.create(TaskDraft(TaskKind.GOOD_TO_DO, "drink more water", rule = RepeatRule.Daily))
     repository.create(TaskDraft(TaskKind.ONE_TIME, "Post"))
     suspend fun titles(text: String) = repository.search(text).first().map { it.task.title }
     assertEquals(listOf("Call Sam", "drink more water", "Water plants"), titles(" water "))

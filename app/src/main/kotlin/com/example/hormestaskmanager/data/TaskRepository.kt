@@ -77,8 +77,10 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
       require(draft.kind == row.task.kind) { "the kind of a task can't change" }
 
       val oldSchedule = row.task.rule?.toDomain()
-      val unchanged = oldSchedule != null && draft.rule?.startingOn(oldSchedule.startDate) == oldSchedule
-      val newSchedule = if (unchanged) oldSchedule else draft.rule?.startingOn(today())
+      val newSchedule =
+        draft.rule?.let { rule ->
+          oldSchedule?.takeIf { it == rule.startingOn(it.startDate) } ?: rule.startingOn(today())
+        }
 
       dao.update(
         row.task.copy(
@@ -87,18 +89,11 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
           dueDate = draft.dueDate,
           reminderMinute = draft.reminderMinute,
           rule = newSchedule?.toEntity(),
-          // A repeating task's completions are its occurrences.
-          completedAt = row.task.completedAt.takeIf { newSchedule == null },
-          completedOn = row.task.completedOn.takeIf { newSchedule == null },
         )
       )
-      if (!unchanged) {
-        val history = row.toDomain()
-        if (newSchedule != null) {
-          apply(id, Reconciler.replaceRule(newSchedule.rule, history.occurrences, today()))
-        } else {
-          apply(id, listOfNotNull(history.open?.let { Change.Delete(it) }))
-        }
+      if (newSchedule != null && newSchedule != oldSchedule) {
+        val occurrences = row.toDomain().occurrences
+        apply(id, Reconciler.replaceRule(newSchedule.rule, occurrences, today()))
       }
       reconcile(id)
     }

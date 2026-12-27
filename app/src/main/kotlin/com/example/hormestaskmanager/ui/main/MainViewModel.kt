@@ -36,6 +36,13 @@ sealed interface MainMessage {
   /** Can be undone with [MainViewModel.restore]. */
   data class Deleted(val task: DeletedTask) : MainMessage
 
+  /** A repeating task was marked done, or its count went up. Undo with [MainViewModel.setDone]. */
+  data class Completed(val id: Long, val title: String, val done: Int, val required: Int) :
+    MainMessage
+
+  /** A repeating task can't be marked done before [date]. */
+  data class NotDueYet(val date: LocalDate) : MainMessage
+
   /** A saved routine that isn't in Today yet, so the user knows where it went. */
   data class NextDue(val date: LocalDate) : MainMessage
 }
@@ -89,7 +96,20 @@ class MainViewModel(private val repository: TaskRepository, private val clock: C
   fun setDone(id: Long, done: Boolean) {
     refreshToday()
     viewModelScope.launch {
-      if (done) repository.complete(id) else repository.undoComplete(id)
+      if (!done) {
+        repository.undoComplete(id)
+        return@launch
+      }
+      val completed = repository.complete(id)
+      val saved = repository.getTask(id)?.takeIf { it.task.schedule != null } ?: return@launch
+      if (completed) {
+        val entry = saved.occurrences.last { it.isInToday(today.value) }
+        messageChannel.send(
+          MainMessage.Completed(id, saved.task.title, entry.doneCount, entry.requiredCount)
+        )
+      } else {
+        saved.open?.let { messageChannel.send(MainMessage.NotDueYet(it.dueDate)) }
+      }
     }
   }
 

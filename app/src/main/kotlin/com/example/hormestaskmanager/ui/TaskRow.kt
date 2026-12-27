@@ -2,6 +2,7 @@ package com.example.hormestaskmanager.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,7 +30,7 @@ import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.Task
 import java.time.LocalDate
 
-/** A task that doesn't repeat: a checkbox, the title, and the due date if it has one. */
+/** A task that doesn't repeat: a checkbox, the title, and the due date on the right. */
 @Composable
 fun SimpleTaskRow(
   task: Task,
@@ -61,32 +62,32 @@ fun SimpleTaskRow(
           else MaterialTheme.colorScheme.onSurface,
       )
     },
-    supportingContent =
-      task.dueDate?.let { dueDate ->
-        {
-          Text(
-            text = dueText(dueDate, task.reminderMinute, today, overdue),
-            color =
-              if (overdue) MaterialTheme.colorScheme.error
-              else MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-      },
+    trailingContent = task.dueDate?.let { { DueDate(it, task.reminderMinute, today, overdue) } },
   )
 }
 
+/** The due date, with "Overdue" or the reminder time below it. */
 @Composable
-private fun dueText(
+private fun DueDate(
   dueDate: LocalDate,
   reminderMinute: Int?,
   today: LocalDate,
   overdue: Boolean,
-): String {
-  val date = dateText(dueDate, today)
-  val due =
-    if (reminderMinute == null) date
-    else stringResource(R.string.due_with_reminder, date, timeText(reminderMinute))
-  return if (overdue) stringResource(R.string.due_overdue, due) else due
+) {
+  val color =
+    if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+  val detail =
+    when {
+      overdue -> stringResource(R.string.overdue)
+      reminderMinute != null -> timeText(reminderMinute)
+      else -> null
+    }
+  Column(horizontalAlignment = Alignment.End) {
+    Text(dateText(dueDate, today), style = MaterialTheme.typography.bodyMedium, color = color)
+    if (detail != null) {
+      Text(detail, style = MaterialTheme.typography.bodySmall, color = color)
+    }
+  }
 }
 
 @Composable

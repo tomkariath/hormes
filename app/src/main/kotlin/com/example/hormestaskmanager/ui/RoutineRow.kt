@@ -1,49 +1,44 @@
 package com.example.hormestaskmanager.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.DayCell
 import com.example.hormestaskmanager.domain.DayState
 import com.example.hormestaskmanager.domain.OccurrenceStatus
-import com.example.hormestaskmanager.domain.RepeatRule
+import com.example.hormestaskmanager.domain.RecentDays
 import com.example.hormestaskmanager.ui.main.RoutineItem
 import java.time.LocalDate
 import java.time.format.TextStyle
-import kotlin.math.roundToInt
+
+private val DAY_WIDTH = 40.dp
 
 /**
- * A repeating task: a checkbox or counter, its rule or overdue date, the last 7 days and its score.
- * It can't be completed before it is due.
+ * A repeating task: its name on the left and a mark for each of the last days on the right. A tap
+ * opens it. A long press marks it done, adds one to today's count, or undoes it if it is done.
  */
 @Composable
 fun RoutineRow(
@@ -54,168 +49,131 @@ fun RoutineRow(
   modifier: Modifier = Modifier,
   showNextDue: Boolean = false,
 ) {
-  val title = item.task.title
-  val canChange = item.entry.dueDate <= today
-  ListItem(
-    modifier = modifier.clickable(onClick = onClick),
-    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-    leadingContent = {
-      if (item.rule is RepeatRule.TimesPerDay) {
-        Counter(
-          title = title,
-          done = item.entry.doneCount,
-          required = item.entry.requiredCount,
-          enabled = canChange,
-          onAdd = { onDoneChange(true) },
-          onUndo = { onDoneChange(false) },
+  Row(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .combinedClickable(
+          onLongClickLabel = stringResource(if (item.done) R.string.undo else R.string.mark_done),
+          onLongClick = { onDoneChange(!item.done) },
+          onClick = onClick,
         )
-      } else {
-        Checkbox(
-          checked = item.done,
-          onCheckedChange = onDoneChange,
-          enabled = canChange,
-          modifier = Modifier.semantics { contentDescription = title },
-        )
-      }
-    },
-    headlineContent = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-    supportingContent = {
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val overdue = item.entry.status == OccurrenceStatus.OPEN && item.entry.dueDate < today
-        val rule = ruleText(item.rule)
+        .heightIn(min = 64.dp)
+        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+      Text(
+        text = item.task.title,
+        style = MaterialTheme.typography.bodyLarge,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Detail(item, today)
+      if (showNextDue && item.nextDue != null) {
         Text(
-          text =
-            when {
-              overdue -> stringResource(R.string.due_overdue, dateText(item.entry.dueDate, today))
-              item.task.reminderMinute != null ->
-                stringResource(R.string.due_with_reminder, rule, timeText(item.task.reminderMinute))
-              else -> rule
-            },
-          color =
-            if (overdue) MaterialTheme.colorScheme.error
-            else MaterialTheme.colorScheme.onSurfaceVariant,
+          text = stringResource(R.string.next_due, dateText(item.nextDue, today)),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (showNextDue && item.nextDue != null) {
-          Text(stringResource(R.string.next_due, dateText(item.nextDue, today)))
-        }
-        WeekStripRow(item.strip)
       }
-    },
-    trailingContent = { ScoreLabel(item.score) },
+    }
+    DayMarks(item.days)
+  }
+}
+
+/** The overdue date, or the repeat rule and reminder time. */
+@Composable
+private fun Detail(item: RoutineItem, today: LocalDate) {
+  val overdue = item.entry.status == OccurrenceStatus.OPEN && item.entry.dueDate < today
+  val rule = ruleText(item.rule)
+  Text(
+    text =
+      when {
+        overdue -> stringResource(R.string.due_overdue, dateText(item.entry.dueDate, today))
+        item.task.reminderMinute != null ->
+          stringResource(R.string.due_with_reminder, rule, timeText(item.task.reminderMinute))
+        else -> rule
+      },
+    style = MaterialTheme.typography.bodySmall,
+    color =
+      if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
   )
 }
 
-/** Tap to add one, long-press to take one off. */
+/** One mark per day. A screen reader gets a summary instead. */
 @Composable
-private fun Counter(
-  title: String,
-  done: Int,
-  required: Int,
-  enabled: Boolean,
-  onAdd: () -> Unit,
-  onUndo: () -> Unit,
-) {
-  val complete = done >= required
-  val description = stringResource(R.string.counter_description, title, done, required)
-  val colors = MaterialTheme.colorScheme
-  Box(
-    modifier =
-      Modifier.size(48.dp)
-        .clip(CircleShape)
-        .combinedClickable(
-          enabled = enabled,
-          role = Role.Button,
-          onClickLabel = stringResource(R.string.counter_add),
-          onLongClickLabel = stringResource(R.string.counter_undo),
-          onLongClick = onUndo,
-          onClick = onAdd,
-        )
-        .semantics { contentDescription = description }
-        .padding(4.dp)
-        .background(if (complete) colors.primary else colors.secondaryContainer, CircleShape),
-    contentAlignment = Alignment.Center,
-  ) {
-    Text(
-      text = stringResource(R.string.counter, done, required),
-      style = MaterialTheme.typography.labelMedium,
-      color = if (complete) colors.onPrimary else colors.onSecondaryContainer,
-      modifier = Modifier.clearAndSetSemantics {},
-    )
-  }
-}
-
-@Composable
-private fun ScoreLabel(score: Double?) {
-  if (score == null) {
-    Surface(
-      color = MaterialTheme.colorScheme.secondaryContainer,
-      contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-      shape = RoundedCornerShape(8.dp),
-    ) {
-      Text(
-        text = stringResource(R.string.score_new),
-        style = MaterialTheme.typography.labelMedium,
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-      )
+private fun DayMarks(days: List<DayCell>) {
+  val past = days.dropLast(1)
+  val today =
+    when (val state = days.last().state) {
+      DayState.Done -> stringResource(R.string.day_done)
+      is DayState.Partial -> stringResource(R.string.day_partial, state.done, state.required)
+      DayState.Pending,
+      DayState.Missed -> stringResource(R.string.day_pending)
+      DayState.NotDue -> stringResource(R.string.day_not_due)
     }
-  } else {
-    val percent = (score * 100).roundToInt()
-    val description = stringResource(R.string.score_description, percent)
-    Text(
-      text = stringResource(R.string.percent, percent),
-      style = MaterialTheme.typography.titleSmall,
-      modifier = Modifier.semantics { contentDescription = description },
-    )
-  }
-}
-
-/** One square per day with its weekday letter. A screen reader gets a summary instead. */
-@Composable
-private fun WeekStripRow(cells: List<DayCell>) {
   val description =
     stringResource(
-      R.string.strip_description,
-      cells.count { it.state == DayState.OnTime },
-      cells.count { it.state == DayState.Late },
-      cells.count { it.state is DayState.Partial },
-      cells.count { it.state == DayState.Missed },
+      R.string.days_description,
+      today,
+      past.count { it.state == DayState.Done },
+      past.count { it.state is DayState.Partial },
+      past.count { it.state == DayState.Missed },
     )
-  Row(
-    modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-    horizontalArrangement = Arrangement.spacedBy(4.dp),
-  ) {
-    cells.forEach { DaySquare(it) }
+  Row(Modifier.clearAndSetSemantics { contentDescription = description }) {
+    days.forEach { DayMark(it.state) }
   }
 }
 
 @Composable
-private fun DaySquare(cell: DayCell) {
+private fun DayMark(state: DayState) {
   val colors = MaterialTheme.colorScheme
-  val (background, content) =
-    when (cell.state) {
-      DayState.OnTime -> colors.primary to colors.onPrimary
-      DayState.Late -> colors.tertiaryContainer to colors.onTertiaryContainer
-      is DayState.Partial -> colors.secondaryContainer to colors.onSecondaryContainer
-      DayState.Missed -> colors.errorContainer to colors.onErrorContainer
-      DayState.Pending -> Color.Transparent to colors.onSurface
-      DayState.NotDue -> colors.surfaceContainerHigh to colors.outline
+  Box(Modifier.size(DAY_WIDTH), contentAlignment = Alignment.Center) {
+    when (state) {
+      DayState.Done -> Icon(painterResource(R.drawable.ic_check), null, tint = colors.primary)
+      DayState.Missed ->
+        Icon(painterResource(R.drawable.ic_close), null, Modifier.size(20.dp), colors.error)
+      is DayState.Partial ->
+        Text(
+          text = stringResource(R.string.counter, state.done, state.required),
+          style = MaterialTheme.typography.labelLarge,
+          color = colors.onSurface,
+          maxLines = 1,
+          softWrap = false,
+        )
+      DayState.Pending -> Box(Modifier.size(18.dp).border(2.dp, colors.primary, CircleShape))
+      DayState.NotDue -> Text("·", style = MaterialTheme.typography.bodyLarge, color = colors.outline)
     }
-  val shape = RoundedCornerShape(6.dp)
+  }
+}
+
+/** A section title, or nothing if it is null, with a label above each day column. */
+@Composable
+fun DaysHeader(title: String?, today: LocalDate, modifier: Modifier = Modifier) {
   val locale = LocalConfiguration.current.locales[0]
-  Box(
-    modifier =
-      Modifier.size(22.dp)
-        .background(background, shape)
-        .then(
-          if (cell.state == DayState.Pending) Modifier.border(1.5.dp, colors.primary, shape)
-          else Modifier
-        ),
-    contentAlignment = Alignment.Center,
+  Row(
+    modifier = modifier.fillMaxWidth().padding(end = 8.dp),
+    verticalAlignment = Alignment.Bottom,
   ) {
-    Text(
-      text = cell.date.dayOfWeek.getDisplayName(TextStyle.NARROW, locale),
-      style = MaterialTheme.typography.labelSmall,
-      color = content,
-    )
+    Box(Modifier.weight(1f)) { if (title != null) SectionHeader(title) }
+    // The rows describe their own days.
+    Row(Modifier.padding(bottom = 4.dp).clearAndSetSemantics {}) {
+      RecentDays.dates(today).forEach { date ->
+        Text(
+          text =
+            if (date == today) stringResource(R.string.due_today)
+            else date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale),
+          style = MaterialTheme.typography.labelSmall,
+          color =
+            if (date == today) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+          textAlign = TextAlign.Center,
+          maxLines = 1,
+          softWrap = false,
+          modifier = Modifier.width(DAY_WIDTH),
+        )
+      }
+    }
   }
 }

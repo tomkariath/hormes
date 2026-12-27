@@ -25,9 +25,8 @@ class HormesDatabaseTest {
   val helper =
     MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), HormesDatabase::class.java)
 
-  /** Future migrations start from a database made this way, from the exported schema. */
   @Test
-  fun version1_opensFromItsExportedSchema_andKeepsData() = runBlocking {
+  fun version1_migratesToTheLatest_andKeepsData() = runBlocking {
     helper.createDatabase(DB, 1).use { db ->
       db.execSQL(
         "INSERT INTO tasks (id, kind, title, createdAt, rule_type, rule_interval, rule_weekdays, " +
@@ -44,6 +43,7 @@ class HormesDatabaseTest {
 
     val database =
       Room.databaseBuilder(ApplicationProvider.getApplicationContext(), HormesDatabase::class.java, DB)
+        .addMigrations(HormesDatabase.MIGRATION_1_2)
         .build()
     try {
       val run = database.taskDao().get(1)!!.toDomain()
@@ -56,6 +56,44 @@ class HormesDatabaseTest {
       assertNull(database.taskDao().get(2)!!.toDomain().task.schedule)
     } finally {
       database.close()
+    }
+  }
+
+  @Test
+  fun migration1To2_movesOnlyUnscheduledGoodToDoItems_toOneTime() {
+    helper.createDatabase(DB, 1).use { db ->
+      db.execSQL(
+        "INSERT INTO tasks (id, kind, title, notes, createdAt, completedAt, completedOn) VALUES " +
+          "(1, 'GOOD_TO_DO', 'Call a friend', 'Sam', 1000, NULL, NULL), " +
+          "(2, 'GOOD_TO_DO', 'Sort photos', NULL, 1000, 2000, 20000), " +
+          "(3, 'ONE_TIME', 'Post', NULL, 1000, NULL, NULL)"
+      )
+      db.execSQL(
+        "INSERT INTO tasks (id, kind, title, createdAt, reminderMinute, rule_type, " +
+          "rule_interval, rule_weekdays, rule_anchorDate) VALUES " +
+          "(4, 'GOOD_TO_DO', 'Stretch', 1000, 540, 'DAILY', 1, 0, 20000), " +
+          "(5, 'ROUTINE', 'Run', 1000, 540, 'DAILY', 1, 0, 20000)"
+      )
+    }
+
+    helper.runMigrationsAndValidate(DB, 2, true, HormesDatabase.MIGRATION_1_2).use { db ->
+      val rows =
+        db.query("SELECT kind, title, notes, completedOn, reminderMinute FROM tasks ORDER BY id")
+          .use { cursor ->
+            buildList {
+              while (cursor.moveToNext()) add((0..4).map { cursor.getString(it) })
+            }
+          }
+      assertEquals(
+        listOf(
+          listOf("ONE_TIME", "Call a friend", "Sam", null, null),
+          listOf("ONE_TIME", "Sort photos", null, "20000", null),
+          listOf("ONE_TIME", "Post", null, null, null),
+          listOf("GOOD_TO_DO", "Stretch", null, null, "540"),
+          listOf("ROUTINE", "Run", null, null, "540"),
+        ),
+        rows,
+      )
     }
   }
 

@@ -51,6 +51,7 @@ import com.example.hormestaskmanager.ui.theme.HormesTaskManagerTheme
 import com.example.hormestaskmanager.ui.today.TodayPage
 import java.time.Instant
 import java.time.LocalDate
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /** The three swipeable lists. */
@@ -81,16 +82,29 @@ fun MainScreen(
 
   val deletedMessage = stringResource(R.string.task_deleted)
   val undo = stringResource(R.string.undo)
+  val doneMessage = stringResource(R.string.task_done)
+  val countMessage = stringResource(R.string.counter_description)
+  val notDueMessage = stringResource(R.string.not_due_until)
   val nextDueMessage = stringResource(R.string.saved_next_due)
   val dateFormatter = formatter("EEEdMMMyyyy")
   LaunchedEffect(viewModel) {
-    viewModel.messages.collect { message ->
+    // A new message replaces the current one, so quick long presses don't queue up.
+    viewModel.messages.collectLatest { message ->
       when (message) {
         is MainMessage.Deleted -> {
           val result =
             snackbarHostState.showSnackbar(deletedMessage, undo, duration = SnackbarDuration.Long)
           if (result == SnackbarResult.ActionPerformed) viewModel.restore(message.task)
         }
+        is MainMessage.Completed -> {
+          val text =
+            if (message.required > 1) countMessage.format(message.title, message.done, message.required)
+            else doneMessage.format(message.title)
+          val result = snackbarHostState.showSnackbar(text, undo, duration = SnackbarDuration.Short)
+          if (result == SnackbarResult.ActionPerformed) viewModel.setDone(message.id, false)
+        }
+        is MainMessage.NotDueYet ->
+          snackbarHostState.showSnackbar(notDueMessage.format(dateFormatter.format(message.date)))
         is MainMessage.NextDue ->
           snackbarHostState.showSnackbar(nextDueMessage.format(dateFormatter.format(message.date)))
       }

@@ -96,21 +96,26 @@ class MainScreenTest {
   }
 
   @Test
-  fun addRoutine_countsUp_andUndoesOnLongPress() {
+  fun addRoutine_longPressCountsUp_andUndoes() {
     waitForText("Nothing due today")
     rule.onNodeWithContentDescription("Add task").performClick()
     rule.onNodeWithText("Title").performTextInput("Drink water")
     rule.onNodeWithText("Every day").performClick()
     rule.onNodeWithText("Several times a day").performClick()
     rule.onNodeWithText("Save").performClick()
-    waitForText("New")
+    waitForText("0% done today")
 
-    rule.onNodeWithContentDescription("Drink water, done: 0 of 2").performClick()
+    fun longPress() = rule.onNodeWithText("Drink water").performTouchInput { longClick() }
+    longPress()
     waitForText("50% done today")
-    rule.onNodeWithContentDescription("Drink water, done: 1 of 2").performClick()
+    longPress()
     waitForText("100% done today")
     rule.onNodeWithText("Done today").assertExists()
-    rule.onNodeWithContentDescription("Drink water, done: 2 of 2").performTouchInput { longClick() }
+    longPress()
+    waitForText("50% done today")
+    longPress()
+    waitForText("Drink water, done: 2 of 2")
+    rule.onNodeWithText("Undo").performClick()
     waitForText("50% done today")
   }
 
@@ -134,22 +139,15 @@ class MainScreenTest {
   }
 
   @Test
-  fun goodToDo_canGainASchedule_andStaysOutOfToday() {
+  fun goodToDo_repeats_andStaysOutOfToday() {
     rule.onNodeWithText("Good to Do").performClick()
     waitForText("No Good to Do items yet")
     rule.onNodeWithContentDescription("Add task").performClick()
     rule.onNodeWithText("Title").performTextInput("Stretch")
-    rule.onNodeWithText("Save").performClick()
-    waitForText("Stretch")
-    rule.onNodeWithContentDescription("Stretch").performClick()
-    waitForText("Completed (1)")
-    rule.onNodeWithText("Completed (1)").performClick()
-
-    rule.onNodeWithText("Stretch").performClick()
-    rule.onNodeWithText("Repeat on a schedule").performClick()
+    rule.onNodeWithText("Every day").assertExists()
     rule.onNodeWithText("Save").performScrollTo().performClick()
-    waitForText("New")
-    rule.onNodeWithContentDescription("Stretch").performClick()
+    waitForText("Stretch")
+    rule.onNodeWithText("Stretch").performTouchInput { longClick() }
     waitForText("Next due: Tomorrow")
 
     rule.onNodeWithText("Today").performClick()
@@ -169,7 +167,8 @@ class MainScreenTest {
     rule.onNodeWithContentDescription("Clear search").performClick()
     rule.onNode(hasSetTextAction()).performTextInput("bin")
     waitForText("Bins")
-    rule.onNodeWithContentDescription("Bins").assertIsNotEnabled()
+    rule.onNodeWithText("Bins").performTouchInput { longClick() }
+    rule.waitUntilAtLeastOneExists(hasText("Not due until", substring = true), 5_000)
 
     rule.onNodeWithText("Bins").performClick()
     rule.onNodeWithText("Delete").performScrollTo().performClick()

@@ -18,6 +18,7 @@ class AppContainer(context: Context, val clock: Clock = SystemClock) {
         HormesDatabase::class.java,
         HormesDatabase.NAME,
       )
+      .addMigrations(HormesDatabase.MIGRATION_1_2)
       .build()
   }
 

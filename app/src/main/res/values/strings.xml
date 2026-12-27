@@ -18,6 +18,7 @@
     <string name="due_today">Today</string>
     <string name="due_tomorrow">Tomorrow</string>
     <string name="due_yesterday">Yesterday</string>
+    <string name="overdue">Overdue</string>
     <string name="due_overdue">Overdue · %1$s</string>
     <string name="due_with_reminder">%1$s, %2$s</string>
 
@@ -50,7 +51,6 @@
 
     <string name="kind_routine">Routine</string>
     <string name="kind_one_time">One-time</string>
-    <string name="field_schedule">Repeat on a schedule</string>
     <string name="field_repeat">Repeat</string>
     <string name="field_start_date">Starts</string>
     <string name="field_times_per_day">Times a day</string>
@@ -83,12 +83,14 @@
     <string name="rule_yearly">Every year on %1$s</string>
 
     <string name="progress">%1$d%% done today</string>
-    <string name="score_new">New</string>
-    <string name="percent">%1$d%%</string>
-    <string name="score_description">Score %1$d%%</string>
     <string name="counter">%1$d/%2$d</string>
     <string name="counter_description">%1$s, done: %2$d of %3$d</string>
-    <string name="counter_add">Add one</string>
-    <string name="counter_undo">Take one off</string>
-    <string name="strip_description">Last 7 days. On time: %1$d. Late: %2$d. Partly done: %3$d. Missed: %4$d.</string>
+    <string name="mark_done">Mark done</string>
+    <string name="task_done">%1$s: done</string>
+    <string name="not_due_until">Not due until %1$s</string>
+    <string name="day_done">done</string>
+    <string name="day_partial">%1$d of %2$d</string>
+    <string name="day_pending">not done yet</string>
+    <string name="day_not_due">not due</string>
+    <string name="days_description">Today: %1$s. Last 3 days: done %2$d, partly done %3$d, missed %4$d.</string>
 </resources>

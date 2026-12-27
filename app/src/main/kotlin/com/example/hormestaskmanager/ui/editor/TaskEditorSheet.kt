@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -28,7 +27,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -50,7 +48,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -117,8 +114,6 @@ private fun TaskEditor(
 ) {
   val newInToday = task == null && initialKind == TaskKind.ROUTINE
   var kind by rememberSaveable { mutableStateOf(initialKind) }
-  // Only Good to Do items can go without a schedule.
-  var scheduled by rememberSaveable { mutableStateOf(task?.schedule != null) }
   var title by rememberSaveable { mutableStateOf(task?.title.orEmpty()) }
   var notes by rememberSaveable { mutableStateOf(task?.notes.orEmpty()) }
   var dueDate by rememberSaveable { mutableStateOf(if (newInToday) today else task?.dueDate) }
@@ -131,9 +126,9 @@ private fun TaskEditor(
   var pickingDate by rememberSaveable { mutableStateOf(false) }
   var pickingTime by rememberSaveable { mutableStateOf(false) }
 
-  val repeats = kind == TaskKind.ROUTINE || (kind == TaskKind.GOOD_TO_DO && scheduled)
+  val repeats = kind != TaskKind.ONE_TIME
   val rule = if (repeats) ruleForm.toRule(startDate) else null
-  val due = if (kind == TaskKind.ONE_TIME) dueDate else null
+  val due = if (repeats) null else dueDate
   // A reminder needs a day to fire on.
   val canRemind = repeats || due != null
 
@@ -172,7 +167,6 @@ private fun TaskEditor(
       keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
       modifier = Modifier.fillMaxWidth(),
     )
-    if (kind == TaskKind.GOOD_TO_DO) ScheduleSwitch(scheduled, onChange = { scheduled = it })
     if (repeats) {
       RulePicker(ruleForm, onChange = { ruleForm = it })
       // Editing the rule of an existing task always counts from today.
@@ -183,7 +177,7 @@ private fun TaskEditor(
           onClick = { pickingStart = true },
         )
       }
-    } else if (kind == TaskKind.ONE_TIME) {
+    } else {
       PickerRow(
         label = stringResource(R.string.field_due_date),
         value = dueDate?.let { dateText(it, today) } ?: stringResource(R.string.no_due_date),
@@ -200,20 +194,18 @@ private fun TaskEditor(
           },
       )
     }
-    if (canRemind || kind == TaskKind.ONE_TIME) {
-      PickerRow(
-        label = stringResource(R.string.field_reminder),
-        value =
-          when {
-            !canRemind -> stringResource(R.string.reminder_needs_date)
-            else -> reminder?.let { timeText(it) } ?: stringResource(R.string.no_reminder)
-          },
-        enabled = canRemind,
-        onClick = { pickingTime = true },
-        clearLabel = stringResource(R.string.clear_reminder),
-        onClear = if (reminder == null) null else ({ reminder = null }),
-      )
-    }
+    PickerRow(
+      label = stringResource(R.string.field_reminder),
+      value =
+        when {
+          !canRemind -> stringResource(R.string.reminder_needs_date)
+          else -> reminder?.let { timeText(it) } ?: stringResource(R.string.no_reminder)
+        },
+      enabled = canRemind,
+      onClick = { pickingTime = true },
+      clearLabel = stringResource(R.string.clear_reminder),
+      onClear = if (reminder == null) null else ({ reminder = null }),
+    )
     Row(verticalAlignment = Alignment.CenterVertically) {
       if (task != null) {
         TextButton(
@@ -275,24 +267,6 @@ private fun KindPicker(selected: TaskKind, onChange: (TaskKind) -> Unit) {
         Text(stringResource(label))
       }
     }
-  }
-}
-
-@Composable
-private fun ScheduleSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
-  Row(
-    modifier =
-      Modifier.fillMaxWidth()
-        .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
-        .heightIn(min = 56.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Text(
-      text = stringResource(R.string.field_schedule),
-      style = MaterialTheme.typography.bodyLarge,
-      modifier = Modifier.weight(1f),
-    )
-    Switch(checked = checked, onCheckedChange = null)
   }
 }
 

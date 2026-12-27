@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.TaskKind
+import com.example.hormestaskmanager.ui.DaysHeader
 import com.example.hormestaskmanager.ui.EmptyMessage
 import com.example.hormestaskmanager.ui.RoutineRow
 import com.example.hormestaskmanager.ui.SectionHeader
@@ -82,7 +83,11 @@ private fun ResultList(
 ) {
   LazyColumn(modifier, contentPadding = PaddingValues(bottom = 16.dp)) {
     results.groups.forEach { (kind, items) ->
-      item(key = kind.name) { SectionHeader(stringResource(kind.label)) }
+      item(key = kind.name) {
+        val title = stringResource(kind.label)
+        if (items.any { it.scheduled != null }) DaysHeader(title, results.today)
+        else SectionHeader(title)
+      }
       items(items, key = { it.task.id }) { (task, scheduled) ->
         if (scheduled != null) {
           RoutineRow(
