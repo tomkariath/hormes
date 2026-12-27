@@ -7,7 +7,10 @@ sealed interface DayState {
 
   data object Done : DayState
 
-  /** It was due on this day and wasn't done that day, even if it was done later. */
+  /**
+   * It was due on this day and wasn't done that day, even if it was done later. Also used for the
+   * days before a task started, so a new task has no blanks.
+   */
   data object Missed : DayState
 
   /** The count of a times-per-day entry that isn't complete. It can be 0 today. */
@@ -21,17 +24,23 @@ data class DayCell(val date: LocalDate, val state: DayState)
 
 object RecentDays {
 
-  /** Today and the 3 days before it. */
+  /** Today and the 3 days before it, latest first. */
   const val DAYS = 4
 
   fun dates(today: LocalDate): List<LocalDate> =
-    (DAYS - 1 downTo 0).map { today.minusDays(it.toLong()) }
+    (0 until DAYS).map { today.minusDays(it.toLong()) }
 
   /**
-   * What happened on each of [dates], oldest first. A completion counts on the day it was made, so
+   * What happened on each of [dates]. [startDate] is when the current rule started. A completion counts on the day it was made, so
    * a task due on Monday and done on Wednesday is missed on Monday and done on Wednesday.
    */
-  fun cells(occurrences: List<Occurrence>, today: LocalDate): List<DayCell> {
+  fun cells(
+    occurrences: List<Occurrence>,
+    startDate: LocalDate,
+    today: LocalDate,
+  ): List<DayCell> {
+    // Editing the rule moves the start date, but the history can go back further.
+    val firstDay = occurrences.minOfOrNull { it.dueDate }?.let { minOf(it, startDate) } ?: startDate
     val byDueDate = occurrences.associateBy { it.dueDate }
     val completedOn = occurrences.mapNotNullTo(mutableSetOf()) { it.completedOn }
     val open = occurrences.firstOrNull { it.status == OccurrenceStatus.OPEN }
@@ -46,6 +55,7 @@ object RecentDays {
             DayState.Partial(due.doneCount, due.requiredCount)
           date == today && open != null && open.dueDate <= today -> DayState.Pending
           due != null -> DayState.Missed
+          date < firstDay && date < today -> DayState.Missed
           else -> DayState.NotDue
         }
       DayCell(date, state)

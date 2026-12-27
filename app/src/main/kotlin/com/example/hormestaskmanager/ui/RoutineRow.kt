@@ -104,9 +104,9 @@ private fun Detail(item: RoutineItem, today: LocalDate) {
 /** One mark per day. A screen reader gets a summary instead. */
 @Composable
 private fun DayMarks(days: List<DayCell>) {
-  val past = days.dropLast(1)
+  val past = days.drop(1)
   val today =
-    when (val state = days.last().state) {
+    when (val state = days.first().state) {
       DayState.Done -> stringResource(R.string.day_done)
       is DayState.Partial -> stringResource(R.string.day_partial, state.done, state.required)
       DayState.Pending,

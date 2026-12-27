@@ -114,14 +114,14 @@ private fun goodToDoState(tasks: List<TaskWithHistory>, today: LocalDate): GoodT
 
 /** Null if the task has no schedule. */
 internal fun TaskWithHistory.toRoutineItem(today: LocalDate): RoutineItem? {
-  val rule = task.schedule?.rule ?: return null
+  val (rule, startDate) = task.schedule ?: return null
   val entry = occurrences.lastOrNull { it.isInToday(today) } ?: open ?: return null
   return RoutineItem(
     task = task,
     rule = rule,
     entry = entry,
     score = ScoreCalculator.score(occurrences, today),
-    days = RecentDays.cells(occurrences, today),
+    days = RecentDays.cells(occurrences, startDate, today),
     nextDue = open?.dueDate?.takeIf { it > today },
   )
 }
