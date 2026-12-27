@@ -1,0 +1,259 @@
+package com.example.hormestaskmanager.domain
+
+import com.example.hormestaskmanager.domain.OccurrenceStatus.CLOSED
+import com.example.hormestaskmanager.domain.OccurrenceStatus.LATE
+import com.example.hormestaskmanager.domain.OccurrenceStatus.MISSED
+import com.example.hormestaskmanager.domain.OccurrenceStatus.ON_TIME
+import com.example.hormestaskmanager.domain.OccurrenceStatus.OPEN
+import java.time.DayOfWeek
+import java.time.DayOfWeek.MONDAY
+import java.time.LocalDate
+import java.time.Month
+import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ReconcilerTest {
+
+  /** Day 0 is a Monday. */
+  private val day0 = LocalDate.parse("2027-01-04")
+
+  private fun day(n: Int): LocalDate = day0.plusDays(n.toLong())
+
+  /** An in-memory task that applies changes the way the repository will. */
+  private inner class Task(var rule: RepeatRule, var start: LocalDate = day0) {
+    var rows = listOf<Occurrence>()
+    private var nextId = 1L
+
+    val open: Occurrence
+      get() = rows.single { it.status == OPEN }
+
+    fun apply(changes: List<Change>) {
+      for (change in changes) {
+        rows =
+          when (change) {
+            is Change.Insert -> rows + change.occurrence.copy(id = nextId++)
+            is Change.Update ->
+              rows.map { if (it.id == change.occurrence.id) change.occurrence else it }
+            is Change.Delete -> rows.filter { it.id != change.occurrence.id }
+          }
+      }
+    }
+
+    fun reconcile(today: LocalDate) = apply(Reconciler.reconcile(rule, start, rows, today))
+
+    fun complete(today: LocalDate) {
+      reconcile(today)
+      val entry = open
+      val done =
+        if (rule is RepeatRule.TimesPerDay) entry.copy(doneCount = entry.doneCount + 1)
+        else
+          entry.copy(
+            status = if (today <= entry.dueDate) ON_TIME else LATE,
+            doneCount = 1,
+            completedOn = today,
+          )
+      apply(listOf(Change.Update(done)))
+      reconcile(today)
+    }
+
+    fun edit(newRule: RepeatRule, today: LocalDate) {
+      reconcile(today)
+      apply(Reconciler.replaceRule(newRule, rows, today))
+      rule = newRule
+      start = today
+      reconcile(today)
+    }
+
+    fun summary() = rows.sortedBy { it.dueDate }.map { it.dueDate to it.status }
+  }
+
+  @Test
+  fun newTask_opensOnItsFirstDueDate() {
+    val task = Task(RepeatRule.Weekly(MONDAY), start = day(2))
+    task.reconcile(day(2))
+    assertEquals(listOf(day(7) to OPEN), task.summary())
+  }
+
+  @Test
+  fun daily_leftUndone_isMissedTheNextDay() {
+    val task = Task(RepeatRule.Daily)
+    task.reconcile(day(0))
+    task.reconcile(day(1))
+    assertEquals(listOf(day(0) to MISSED, day(1) to OPEN), task.summary())
+  }
+
+  @Test
+  fun daily_appClosedTenDays_backfillsNineMissed() {
+    val task = Task(RepeatRule.Daily)
+    task.complete(day(0))
+    task.reconcile(day(10))
+    assertEquals(
+      listOf(day(0) to ON_TIME) + (1..9).map { day(it) to MISSED } + (day(10) to OPEN),
+      task.summary(),
+    )
+  }
+
+  @Test
+  fun backfill_isCapped_andKeepsTheLatest() {
+    val task = Task(RepeatRule.Daily)
+    task.complete(day(0))
+    task.reconcile(day(1000))
+    // Day 1 was already open, so it is updated to missed and is not part of the backfill.
+    val backfilled = (1000 - Reconciler.MAX_BACKFILL..999).map(::day)
+    assertEquals(
+      listOf(day(1)) + backfilled,
+      task.rows.filter { it.status == MISSED }.map { it.dueDate },
+    )
+    assertEquals(day(1000), task.open.dueDate)
+  }
+
+  @Test
+  fun weekly_staysOpenWhileOverdue_thenIsMissed() {
+    val task = Task(RepeatRule.Weekly(MONDAY))
+    task.reconcile(day(0))
+    task.reconcile(day(6))
+    assertEquals(listOf(day(0) to OPEN), task.summary())
+    task.reconcile(day(7))
+    assertEquals(listOf(day(0) to MISSED, day(7) to OPEN), task.summary())
+  }
+
+  @Test
+  fun weekly_doneLate_isNextDueOnItsWeekday() {
+    val task = Task(RepeatRule.Weekly(MONDAY))
+    task.complete(day(2))
+    assertEquals(listOf(day(0) to LATE, day(7) to OPEN), task.summary())
+  }
+
+  @Test
+  fun everyThreeDays_countsFromTheCompletion() {
+    val task = Task(RepeatRule.EveryNDays(3))
+    task.complete(day(0))
+    assertEquals(day(3), task.open.dueDate)
+    task.complete(day(5))
+    assertEquals(
+      listOf(day(0) to ON_TIME, day(3) to LATE, day(8) to OPEN),
+      task.summary(),
+    )
+  }
+
+  @Test
+  fun everyThreeDays_neverDone_isMissedAfterThreeMoreDays() {
+    val task = Task(RepeatRule.EveryNDays(3))
+    task.complete(day(0))
+    task.reconcile(day(5))
+    assertEquals(day(3), task.open.dueDate)
+    task.reconcile(day(6))
+    assertEquals(
+      listOf(day(0) to ON_TIME, day(3) to MISSED, day(6) to OPEN),
+      task.summary(),
+    )
+  }
+
+  @Test
+  fun timesPerDay_closesYesterdayAndStartsAgain() {
+    val task = Task(RepeatRule.TimesPerDay(3))
+    task.complete(day(0))
+    task.complete(day(0))
+    task.reconcile(day(1))
+    val (yesterday, today) = task.rows
+    assertEquals(listOf(CLOSED, 2, 3), yesterday.run { listOf(status, doneCount, requiredCount) })
+    assertEquals(listOf(OPEN, 0, 3), today.run { listOf(status, doneCount, requiredCount) })
+  }
+
+  @Test
+  fun timesPerDay_staysOpenAllDay_andNothingDoneIsMissed() {
+    val task = Task(RepeatRule.TimesPerDay(2))
+    repeat(3) { task.complete(day(0)) }
+    assertEquals(3, task.open.doneCount)
+    task.reconcile(day(2))
+    assertEquals(
+      listOf(day(0) to CLOSED, day(1) to MISSED, day(2) to OPEN),
+      task.summary(),
+    )
+  }
+
+  @Test
+  fun editingTheRule_replacesTheOpenEntry_andKeepsHistory() {
+    val task = Task(RepeatRule.Daily)
+    task.complete(day(0))
+    task.reconcile(day(2))
+    task.edit(RepeatRule.Weekly(DayOfWeek.FRIDAY), day(2))
+    assertEquals(
+      listOf(day(0) to ON_TIME, day(1) to MISSED, day(4) to OPEN),
+      task.summary(),
+    )
+  }
+
+  @Test
+  fun editingTheRule_afterTodayIsDone_isNotDueAgainToday() {
+    val task = Task(RepeatRule.Daily)
+    task.complete(day(0))
+    task.edit(RepeatRule.EveryNDays(4), day(0))
+    assertEquals(listOf(day(0) to ON_TIME, day(4) to OPEN), task.summary())
+  }
+
+  @Test
+  fun editingTimesPerDay_keepsTodaysCount_andPastRequiredCounts() {
+    val task = Task(RepeatRule.TimesPerDay(3))
+    task.complete(day(0))
+    task.complete(day(1))
+    task.complete(day(1))
+    task.edit(RepeatRule.TimesPerDay(4), day(1))
+    assertEquals(listOf(1 to 3, 2 to 4), task.rows.map { it.doneCount to it.requiredCount })
+  }
+
+  @Test
+  fun moreThanOneOpenEntry_isRejected() {
+    val rows = listOf(Occurrence(day(0), id = 1), Occurrence(day(1), id = 2))
+    assertThrows(IllegalStateException::class.java) {
+      Reconciler.reconcile(RepeatRule.Daily, day0, rows, day(1))
+    }
+  }
+
+  @Test
+  fun randomRulesAndDates_alwaysLeaveOneCurrentOpenEntry() {
+    repeat(500) { seed ->
+      val random = Random(seed)
+      var today = day(random.nextInt(800))
+      val task = Task(randomRule(random, today), start = today)
+      repeat(40) {
+        when (random.nextInt(6)) {
+          0 -> task.edit(randomRule(random, today), today)
+          1,
+          2 -> {
+            task.reconcile(today)
+            if (task.open.dueDate <= today) task.complete(today)
+          }
+          else -> today = today.plusDays(random.nextLong(1, 45))
+        }
+        task.reconcile(today)
+
+        val label = "seed $seed, ${task.rule}, $today"
+        assertEquals(label, 1, task.rows.count { it.status == OPEN })
+        assertEquals(label, task.rows.size, task.rows.distinctBy { it.dueDate }.size)
+        assertTrue(label, task.rule.nextDueAfter(task.open.dueDate) > today)
+        assertTrue(label, task.rows.all { it.status == OPEN || it.dueDate <= today })
+        assertEquals(
+          label,
+          emptyList<Change>(),
+          Reconciler.reconcile(task.rule, task.start, task.rows, today),
+        )
+      }
+    }
+  }
+
+  private fun randomRule(random: Random, anchor: LocalDate): RepeatRule =
+    when (random.nextInt(8)) {
+      0 -> RepeatRule.Daily
+      1 -> RepeatRule.TimesPerDay(random.nextInt(1, 5))
+      2 -> RepeatRule.Weekdays(DayOfWeek.entries.shuffled(random).take(random.nextInt(1, 8)).toSet())
+      3 -> RepeatRule.Weekly(DayOfWeek.entries.random(random))
+      4 -> RepeatRule.EveryNDays(random.nextInt(1, 30))
+      5 -> RepeatRule.Monthly(random.nextInt(1, 32))
+      6 -> RepeatRule.EveryNMonths(random.nextInt(1, 7), random.nextInt(1, 32), anchor)
+      else -> Month.entries.random(random).let { RepeatRule.Yearly(it, random.nextInt(1, it.maxLength() + 1)) }
+    }
+}
