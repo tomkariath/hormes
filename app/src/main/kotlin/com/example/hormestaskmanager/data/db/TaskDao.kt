@@ -1,0 +1,47 @@
+package com.example.hormestaskmanager.data.db
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import com.example.hormestaskmanager.domain.TaskKind
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface TaskDao {
+
+  @Transaction
+  @Query("SELECT * FROM tasks ORDER BY createdAt, id")
+  fun observeAll(): Flow<List<TaskWithOccurrences>>
+
+  @Transaction
+  @Query("SELECT * FROM tasks WHERE kind = :kind ORDER BY createdAt, id")
+  fun observeByKind(kind: TaskKind): Flow<List<TaskWithOccurrences>>
+
+  @Transaction
+  @Query("SELECT * FROM tasks WHERE id = :id")
+  suspend fun get(id: Long): TaskWithOccurrences?
+
+  @Transaction
+  @Query("SELECT * FROM tasks WHERE rule_type IS NOT NULL")
+  suspend fun getScheduled(): List<TaskWithOccurrences>
+
+  @Query("SELECT COUNT(*) FROM occurrences WHERE taskId = :taskId AND status = 'OPEN'")
+  suspend fun countOpen(taskId: Long): Int
+
+  @Insert suspend fun insert(task: TaskEntity): Long
+
+  @Update suspend fun update(task: TaskEntity)
+
+  @Delete suspend fun delete(task: TaskEntity)
+
+  @Insert suspend fun insert(occurrence: OccurrenceEntity)
+
+  @Insert suspend fun insert(occurrences: List<OccurrenceEntity>)
+
+  @Update suspend fun update(occurrence: OccurrenceEntity)
+
+  @Delete suspend fun delete(occurrence: OccurrenceEntity)
+}

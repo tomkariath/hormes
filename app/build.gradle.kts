@@ -37,6 +37,9 @@ android {
     unitTests.isIncludeAndroidResources = true
   }
 
+  // MigrationTestHelper reads the exported schemas from the assets. Debug builds only.
+  sourceSets.getByName("debug").assets.directories.add("$projectDir/schemas")
+
   packaging {
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -51,6 +54,9 @@ kotlin {
 ksp {
   arg("room.schemaLocation", "$projectDir/schemas")
 }
+
+// Room exports the schema while KSP runs, so package the assets after it.
+tasks.matching { it.name == "mergeDebugAssets" }.configureEach { dependsOn("kspDebugKotlin") }
 
 dependencies {
   val composeBom = platform(libs.androidx.compose.bom)

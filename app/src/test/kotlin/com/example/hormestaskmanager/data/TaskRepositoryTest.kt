@@ -1,0 +1,242 @@
+package com.example.hormestaskmanager.data
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.hormestaskmanager.data.db.HormesDatabase
+import com.example.hormestaskmanager.domain.OccurrenceStatus
+import com.example.hormestaskmanager.domain.OccurrenceStatus.LATE
+import com.example.hormestaskmanager.domain.OccurrenceStatus.MISSED
+import com.example.hormestaskmanager.domain.OccurrenceStatus.ON_TIME
+import com.example.hormestaskmanager.domain.OccurrenceStatus.OPEN
+import com.example.hormestaskmanager.domain.RepeatRule
+import com.example.hormestaskmanager.domain.TaskDraft
+import com.example.hormestaskmanager.domain.TaskKind
+import com.example.hormestaskmanager.domain.TaskWithHistory
+import java.time.Clock
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class TaskRepositoryTest {
+
+  private class TestClock(var date: LocalDate) : Clock() {
+    override fun getZone(): ZoneId = ZoneOffset.UTC
+
+    override fun withZone(zone: ZoneId): Clock = this
+
+    override fun instant(): Instant = date.atTime(9, 0).toInstant(ZoneOffset.UTC)
+  }
+
+  /** Day 0 is a Monday. */
+  private val day0 = LocalDate.parse("2027-01-04")
+  private val clock = TestClock(day0)
+  private lateinit var database: HormesDatabase
+  private lateinit var repository: TaskRepository
+
+  @Before
+  fun setUp() {
+    database =
+      Room.inMemoryDatabaseBuilder(
+          ApplicationProvider.getApplicationContext(),
+          HormesDatabase::class.java,
+        )
+        .build()
+    repository = TaskRepository(database, clock)
+  }
+
+  @After fun tearDown() = database.close()
+
+  private fun day(n: Int): LocalDate = day0.plusDays(n.toLong())
+
+  private fun routine(rule: RepeatRule, title: String = "Run") =
+    TaskDraft(TaskKind.ROUTINE, title, rule = rule)
+
+  private suspend fun task(id: Long): TaskWithHistory = repository.getTask(id)!!
+
+  private suspend fun history(id: Long): List<Pair<LocalDate, OccurrenceStatus>> =
+    task(id).occurrences.map { it.dueDate to it.status }
+
+  @Test
+  fun oneTimeTask_createReadUpdate() = runBlocking {
+    val draft = TaskDraft(TaskKind.ONE_TIME, " Post letter ", " ", day(3), reminderMinute = 540)
+    val id = repository.create(draft)
+    val created = task(id).task
+    assertEquals("Post letter", created.title)
+    assertNull(created.notes)
+    assertEquals(day(3), created.dueDate)
+    assertEquals(540, created.reminderMinute)
+    assertEquals(clock.instant(), created.createdAt)
+    assertTrue(task(id).occurrences.isEmpty())
+
+    repository.update(id, TaskDraft(TaskKind.ONE_TIME, "Post parcel", "At the shop"))
+    val updated = task(id).task
+    assertEquals("Post parcel", updated.title)
+    assertEquals("At the shop", updated.notes)
+    assertNull(updated.dueDate)
+    assertNull(updated.reminderMinute)
+    assertEquals(created.createdAt, updated.createdAt)
+  }
+
+  @Test
+  fun oneTimeTask_completeAndUndo_roundTrips() = runBlocking {
+    val id = repository.create(TaskDraft(TaskKind.ONE_TIME, "Post"))
+    val before = task(id)
+    assertFalse(repository.undoComplete(id))
+    assertTrue(repository.complete(id))
+    assertEquals(day0, task(id).task.completedOn)
+    assertEquals(clock.instant(), task(id).task.completedAt)
+    assertFalse(repository.complete(id))
+    assertTrue(repository.undoComplete(id))
+    assertEquals(before, task(id))
+  }
+
+  @Test
+  fun routine_completeAndUndo_roundTrips() = runBlocking {
+    val id = repository.create(routine(RepeatRule.Weekly(DayOfWeek.MONDAY)))
+    clock.date = day(2)
+    val before = task(id)
+    assertTrue(repository.complete(id))
+    assertEquals(listOf(day(0) to LATE, day(7) to OPEN), history(id))
+    assertTrue(repository.undoComplete(id))
+    assertEquals(before, task(id))
+  }
+
+  @Test
+  fun routine_cannotBeCompletedBeforeItIsDue() = runBlocking {
+    val id = repository.create(routine(RepeatRule.Daily))
+    assertTrue(repository.complete(id))
+    assertFalse(repository.complete(id))
+    assertEquals(listOf(day(0) to ON_TIME, day(1) to OPEN), history(id))
+  }
+
+  @Test
+  fun undo_doesNotReachPastAMissedEntry() = runBlocking {
+    val id = repository.create(routine(RepeatRule.Daily))
+    repository.complete(id)
+    clock.date = day(2)
+    assertFalse(repository.undoComplete(id))
+    assertEquals(listOf(day(0) to ON_TIME, day(1) to MISSED, day(2) to OPEN), history(id))
+  }
+
+  @Test
+  fun timesPerDay_countsUpAndDown() = runBlocking {
+    val id = repository.create(routine(RepeatRule.TimesPerDay(2)))
+    repeat(3) { assertTrue(repository.complete(id)) }
+    assertEquals(3, task(id).open!!.doneCount)
+    repeat(3) { assertTrue(repository.undoComplete(id)) }
+    assertEquals(0, task(id).open!!.doneCount)
+    assertFalse(repository.undoComplete(id))
+  }
+
+  @Test
+  fun reconcileAll_catchesUpEveryRoutine_once() = runBlocking {
+    val daily = repository.create(routine(RepeatRule.Daily))
+    val weekly = repository.create(routine(RepeatRule.Weekly(DayOfWeek.MONDAY)))
+    val oneTime = repository.create(TaskDraft(TaskKind.ONE_TIME, "Post"))
+    clock.date = day(3)
+    repeat(2) { repository.reconcileAll() }
+    assertEquals((0..2).map { day(it) to MISSED } + (day(3) to OPEN), history(daily))
+    assertEquals(listOf(day(0) to OPEN), history(weekly))
+    assertTrue(history(oneTime).isEmpty())
+  }
+
+  @Test
+  fun editingTheRule_keepsHistory_andCountsFromToday() = runBlocking {
+    val id = repository.create(routine(RepeatRule.Daily))
+    repository.complete(id)
+    clock.date = day(2)
+    repository.update(id, routine(RepeatRule.EveryNMonths(2, 31, anchor = day0)))
+    assertEquals(
+      listOf(day(0) to ON_TIME, day(1) to MISSED, LocalDate.parse("2027-01-31") to OPEN),
+      history(id),
+    )
+    assertEquals(day(2), task(id).task.schedule!!.startDate)
+    assertEquals(RepeatRule.EveryNMonths(2, 31, day(2)), task(id).task.schedule!!.rule)
+  }
+
+  @Test
+  fun editingOnlyTheTitle_leavesTheScheduleAlone() = runBlocking {
+    val rule = RepeatRule.EveryNMonths(2, 4, anchor = day0)
+    val id = repository.create(routine(rule))
+    clock.date = day(5)
+    val before = task(id)
+    repository.update(id, routine(rule.copy(anchor = day(5)), title = "Walk"))
+    assertEquals(before.copy(task = before.task.copy(title = "Walk")), task(id))
+  }
+
+  @Test
+  fun goodToDo_scheduleCanBeAddedAndRemoved() = runBlocking {
+    val plain = TaskDraft(TaskKind.GOOD_TO_DO, "Stretch")
+    val id = repository.create(plain)
+    repository.complete(id)
+
+    repository.update(id, plain.copy(rule = RepeatRule.Daily))
+    assertNull(task(id).task.completedAt)
+    assertEquals(listOf(day(0) to OPEN), history(id))
+
+    repository.complete(id)
+    repository.update(id, plain)
+    assertNull(task(id).task.schedule)
+    assertEquals(listOf(day(0) to ON_TIME), history(id))
+  }
+
+  @Test
+  fun delete_cascadesToHistory_andRestoreBringsItBack() = runBlocking {
+    val id = repository.create(routine(RepeatRule.Daily))
+    repository.complete(id)
+    val before = task(id)
+    val deleted = repository.delete(id)
+    assertNotNull(deleted)
+    assertNull(repository.getTask(id))
+    val rowsLeft =
+      withContext(Dispatchers.IO) {
+        database.query("SELECT COUNT(*) FROM occurrences", null).use {
+          it.moveToFirst()
+          it.getInt(0)
+        }
+      }
+    assertEquals(0, rowsLeft)
+    repository.restore(deleted!!)
+    assertEquals(before, task(id))
+    assertNull(repository.delete(999))
+  }
+
+  @Test
+  fun observeTasks_emitsChanges_andFiltersByKind() = runBlocking {
+    val routine = repository.create(routine(RepeatRule.Daily))
+    val oneTime = repository.create(TaskDraft(TaskKind.ONE_TIME, "Post"))
+    assertEquals(listOf(routine, oneTime), repository.observeTasks().first().map { it.task.id })
+    assertEquals(
+      listOf(oneTime),
+      repository.observeTasks(TaskKind.ONE_TIME).first().map { it.task.id },
+    )
+
+    // An occurrence change must reach a Flow that is already being collected.
+    val done = async {
+      withTimeout(5_000) {
+        repository.observeTasks(TaskKind.ROUTINE).first { it.single().occurrences.size == 2 }
+      }
+    }
+    repository.complete(routine)
+    assertEquals(ON_TIME, done.await().single().occurrences.first().status)
+  }
+}

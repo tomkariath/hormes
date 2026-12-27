@@ -1,0 +1,79 @@
+package com.example.hormestaskmanager.data.db
+
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import androidx.room.Relation
+import com.example.hormestaskmanager.domain.OccurrenceStatus
+import com.example.hormestaskmanager.domain.TaskKind
+import java.time.Instant
+import java.time.LocalDate
+
+@Entity(tableName = "tasks")
+data class TaskEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  val kind: TaskKind,
+  val title: String,
+  val notes: String?,
+  val createdAt: Instant,
+  val dueDate: LocalDate?,
+  val completedAt: Instant?,
+  val completedOn: LocalDate?,
+  val reminderMinute: Int?,
+  @Embedded(prefix = "rule_") val rule: RepeatRuleEntity?,
+)
+
+enum class RuleType {
+  DAILY,
+  TIMES_PER_DAY,
+  WEEKDAYS,
+  WEEKLY,
+  EVERY_N_DAYS,
+  MONTHLY,
+  EVERY_N_MONTHS,
+  YEARLY,
+}
+
+data class RepeatRuleEntity(
+  val type: RuleType,
+  /** The X in X times a day, every X days and every X months. Otherwise 1. */
+  val interval: Int = 1,
+  /** Bitmask: Monday is bit 0, Sunday is bit 6. */
+  val weekdays: Int = 0,
+  val dayOfMonth: Int? = null,
+  val month: Int? = null,
+  val anchorDate: LocalDate,
+)
+
+@Entity(
+  tableName = "occurrences",
+  foreignKeys =
+    [
+      ForeignKey(
+        entity = TaskEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["taskId"],
+        onDelete = ForeignKey.CASCADE,
+      )
+    ],
+  // Also serves as the index on taskId.
+  indices = [Index("taskId", "dueDate", unique = true)],
+)
+data class OccurrenceEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  val taskId: Long,
+  val dueDate: LocalDate,
+  val status: OccurrenceStatus,
+  val doneCount: Int,
+  val requiredCount: Int,
+  val completedAt: Instant?,
+  val completedOn: LocalDate?,
+)
+
+data class TaskWithOccurrences(
+  @Embedded val task: TaskEntity,
+  @Relation(parentColumn = "id", entityColumn = "taskId")
+  val occurrences: List<OccurrenceEntity>,
+)
