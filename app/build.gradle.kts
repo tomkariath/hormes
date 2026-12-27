@@ -1,9 +1,15 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.ksp)
 }
+
+// The release key's location and password. Not in git; see keystore.properties.template.
+val keystoreFile = rootProject.file("keystore.properties")
+val keystore = Properties().apply { if (keystoreFile.exists()) keystoreFile.inputStream().use(::load) }
 
 android {
   namespace = "com.example.hormestaskmanager"
@@ -16,8 +22,21 @@ android {
     versionName = "1.0"
   }
 
+  signingConfigs {
+    if (keystoreFile.exists()) {
+      create("release") {
+        storeFile = rootProject.file(keystore.getProperty("storeFile"))
+        storePassword = keystore.getProperty("storePassword")
+        keyAlias = keystore.getProperty("keyAlias")
+        keyPassword = keystore.getProperty("storePassword")
+      }
+    }
+  }
+
   buildTypes {
     release {
+      // Without keystore.properties the release build still works, but is unsigned.
+      signingConfig = signingConfigs.findByName("release")
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
