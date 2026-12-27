@@ -1,7 +1,6 @@
 package com.example.hormestaskmanager.ui.main
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -9,32 +8,113 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.hormestaskmanager.R
+import com.example.hormestaskmanager.domain.Task
+import com.example.hormestaskmanager.domain.TaskKind
+import com.example.hormestaskmanager.domain.TaskWithHistory
+import com.example.hormestaskmanager.ui.EmptyMessage
+import com.example.hormestaskmanager.ui.editor.TaskEditorSheet
+import com.example.hormestaskmanager.ui.onetime.OneTimePage
 import com.example.hormestaskmanager.ui.theme.HormesTaskManagerTheme
+import com.example.hormestaskmanager.ui.today.TodayPage
+import java.time.Instant
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 
-/** The three swipeable lists. Their content arrives in M4–M6. */
-enum class MainPage(@StringRes val title: Int, @StringRes val empty: Int) {
-  TODAY(R.string.tab_today, R.string.empty_today),
-  ONE_TIME(R.string.tab_one_time, R.string.empty_one_time),
-  GOOD_TO_DO(R.string.tab_good_to_do, R.string.empty_good_to_do),
+/** The three swipeable lists. Good to Do gets its content in M6. */
+enum class MainPage(@param:StringRes val title: Int) {
+  TODAY(R.string.tab_today),
+  ONE_TIME(R.string.tab_one_time),
+  GOOD_TO_DO(R.string.tab_good_to_do),
+}
+
+/** The id the editor uses for a task that doesn't exist yet. Stored ids start at 1. */
+private const val NEW_TASK = 0L
+
+@Composable
+fun MainScreen(
+  modifier: Modifier = Modifier,
+  viewModel: MainViewModel = viewModel(factory = MainViewModel.Factory),
+) {
+  val state by viewModel.uiState.collectAsStateWithLifecycle()
+  val snackbarHostState = remember { SnackbarHostState() }
+  var editing by rememberSaveable { mutableStateOf<Long?>(null) }
+
+  LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.refreshToday() }
+
+  val deletedMessage = stringResource(R.string.task_deleted)
+  val undo = stringResource(R.string.undo)
+  LaunchedEffect(viewModel) {
+    viewModel.deleted.collect { deleted ->
+      val result =
+        snackbarHostState.showSnackbar(deletedMessage, undo, duration = SnackbarDuration.Long)
+      if (result == SnackbarResult.ActionPerformed) viewModel.restore(deleted)
+    }
+  }
+
+  MainContent(
+    state = state,
+    snackbarHostState = snackbarHostState,
+    onDoneChange = viewModel::setDone,
+    onTaskClick = { editing = it },
+    onAddClick = { editing = NEW_TASK },
+    modifier = modifier,
+  )
+
+  val current = state
+  val editingId = editing
+  if (current != null && editingId != null) {
+    val task = current.findTask(editingId)
+    if (editingId == NEW_TASK || task != null) {
+      TaskEditorSheet(
+        task = task,
+        today = current.today,
+        onSave = { viewModel.save(task?.id, it) },
+        onDelete = { viewModel.delete(editingId) },
+        onDismiss = { editing = null },
+      )
+    }
+  }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(modifier: Modifier = Modifier) {
+private fun MainContent(
+  state: MainUiState?,
+  snackbarHostState: SnackbarHostState,
+  onDoneChange: (Long, Boolean) -> Unit,
+  onTaskClick: (Long) -> Unit,
+  onAddClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
   val pages = MainPage.entries
   val pagerState = rememberPagerState { pages.size }
   val scope = rememberCoroutineScope()
@@ -62,23 +142,53 @@ fun MainScreen(modifier: Modifier = Modifier) {
         }
       }
     },
+    floatingActionButton = {
+      if (pages[pagerState.currentPage] == MainPage.ONE_TIME) {
+        FloatingActionButton(onClick = onAddClick) {
+          Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_task))
+        }
+      }
+    },
+    snackbarHost = { SnackbarHost(snackbarHostState) },
   ) { innerPadding ->
     HorizontalPager(state = pagerState, modifier = Modifier.padding(innerPadding).fillMaxSize()) {
       index ->
-      EmptyPage(pages[index])
+      // Blank until the first load.
+      if (state != null) {
+        when (pages[index]) {
+          MainPage.TODAY -> TodayPage(state, onDoneChange, onTaskClick)
+          MainPage.ONE_TIME -> OneTimePage(state, onDoneChange, onTaskClick)
+          MainPage.GOOD_TO_DO -> EmptyMessage(stringResource(R.string.empty_good_to_do))
+        }
+      }
     }
-  }
-}
-
-@Composable
-private fun EmptyPage(page: MainPage) {
-  Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-    Text(stringResource(page.empty), style = MaterialTheme.typography.bodyLarge)
   }
 }
 
 @Preview(showBackground = true, showSystemUi = true)
 @Composable
 private fun MainScreenPreview() {
-  HormesTaskManagerTheme { MainScreen() }
+  val today = LocalDate.of(2027, 1, 4)
+  val task =
+    Task(
+      id = 1,
+      kind = TaskKind.ONE_TIME,
+      title = "Post the letter",
+      notes = null,
+      createdAt = Instant.EPOCH,
+      dueDate = today,
+      completedAt = null,
+      completedOn = null,
+      reminderMinute = 540,
+      schedule = null,
+    )
+  HormesTaskManagerTheme {
+    MainContent(
+      state = mainUiState(listOf(TaskWithHistory(task, emptyList())), today),
+      snackbarHostState = SnackbarHostState(),
+      onDoneChange = { _, _ -> },
+      onTaskClick = {},
+      onAddClick = {},
+    )
+  }
 }

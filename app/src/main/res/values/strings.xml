@@ -6,4 +6,35 @@
     <string name="empty_today">Nothing due today</string>
     <string name="empty_one_time">No one-time tasks yet</string>
     <string name="empty_good_to_do">No Good to Do items yet</string>
+
+    <string name="section_one_time">One-time tasks</string>
+    <string name="section_done_today">Done today</string>
+    <string name="section_completed">Completed (%1$d)</string>
+    <string name="expand">Show completed tasks</string>
+    <string name="collapse">Hide completed tasks</string>
+
+    <string name="due_today">Today</string>
+    <string name="due_tomorrow">Tomorrow</string>
+    <string name="due_yesterday">Yesterday</string>
+    <string name="due_overdue">Overdue · %1$s</string>
+    <string name="due_with_reminder">%1$s, %2$s</string>
+
+    <string name="add_task">Add task</string>
+    <string name="new_task">New task</string>
+    <string name="edit_task">Edit task</string>
+    <string name="field_title">Title</string>
+    <string name="field_notes">Notes</string>
+    <string name="field_due_date">Due date</string>
+    <string name="field_reminder">Reminder</string>
+    <string name="no_due_date">None</string>
+    <string name="no_reminder">None</string>
+    <string name="reminder_needs_date">Set a due date first</string>
+    <string name="clear_due_date">Clear due date</string>
+    <string name="clear_reminder">Clear reminder</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="undo">Undo</string>
+    <string name="task_deleted">Task deleted</string>
 </resources>

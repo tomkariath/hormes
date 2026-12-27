@@ -1,0 +1,105 @@
+package com.example.hormestaskmanager.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.hormestaskmanager.R
+import com.example.hormestaskmanager.domain.Task
+import java.time.LocalDate
+
+/** A one-time task: a checkbox, the title, and the due date if it has one. */
+@Composable
+fun OneTimeTaskRow(
+  task: Task,
+  today: LocalDate,
+  onDoneChange: (Boolean) -> Unit,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val done = task.completedAt != null
+  val overdue = !done && task.dueDate != null && task.dueDate < today
+  ListItem(
+    modifier = modifier.clickable(onClick = onClick),
+    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    leadingContent = {
+      Checkbox(
+        checked = done,
+        onCheckedChange = onDoneChange,
+        modifier = Modifier.semantics { contentDescription = task.title },
+      )
+    },
+    headlineContent = {
+      Text(
+        text = task.title,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        textDecoration = if (done) TextDecoration.LineThrough else null,
+        color =
+          if (done) MaterialTheme.colorScheme.onSurfaceVariant
+          else MaterialTheme.colorScheme.onSurface,
+      )
+    },
+    supportingContent =
+      task.dueDate?.let { dueDate ->
+        {
+          Text(
+            text = dueText(dueDate, task.reminderMinute, today, overdue),
+            color =
+              if (overdue) MaterialTheme.colorScheme.error
+              else MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      },
+  )
+}
+
+@Composable
+private fun dueText(
+  dueDate: LocalDate,
+  reminderMinute: Int?,
+  today: LocalDate,
+  overdue: Boolean,
+): String {
+  val date = dateText(dueDate, today)
+  val due =
+    if (reminderMinute == null) date
+    else stringResource(R.string.due_with_reminder, date, timeText(reminderMinute))
+  return if (overdue) stringResource(R.string.due_overdue, due) else due
+}
+
+@Composable
+fun SectionHeader(text: String, modifier: Modifier = Modifier) {
+  Text(
+    text = text,
+    style = MaterialTheme.typography.titleSmall,
+    color = MaterialTheme.colorScheme.primary,
+    modifier =
+      modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp).semantics {
+        heading()
+      },
+  )
+}
+
+@Composable
+fun EmptyMessage(text: String, modifier: Modifier = Modifier) {
+  Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Text(text, style = MaterialTheme.typography.bodyLarge)
+  }
+}
