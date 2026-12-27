@@ -89,7 +89,9 @@ fun MainScreen(
     else viewModel.setDayDone(item, day.date, done = day.state != DayState.Done)
   }
   // Kept here so that opening search or changing the page keeps the sections as they are.
-  var collapsed by rememberSaveable { mutableStateOf(setOf(Section.ONE_TIME_COMPLETED)) }
+  var collapsed by rememberSaveable {
+    mutableStateOf(setOf(Section.TODAY_DONE, Section.ONE_TIME_COMPLETED))
+  }
   // Kept here so that closing search returns to the same page.
   val pagerState = rememberPagerState { MainPage.entries.size }
 

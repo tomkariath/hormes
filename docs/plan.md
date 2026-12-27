@@ -10,7 +10,7 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 - **Correcting past days**: long-press a past day's mark to switch it between done and not done, or to set the count for X times a day (`DayEditor`). A completion on a day when nothing was due completes the previous missed or overdue entry late, or else is stored as an extra completion due that day. "Every X days" then counts from the corrected date.
 - **Days and dates are optional** for every week, month, few months and year. With one, the task stays on the calendar. Without one (`AfterCompletion`), it is next due a week, month, X months or year after it was last done, like every X days. Stored with the same rule types and an empty day, so there is no schema change.
 - **Theme**: light or dark, following the phone. The title bar is black in both.
-- **Sections** collapse with a tap on their title, which then shows how many items are hidden. All start open except "Completed" on One-time. The state lasts until the app is closed.
+- **Sections** collapse with a tap on their title, which then shows how many items are hidden. All start open except "Done today" on Today and "Completed" on One-time. The state lasts until the app is closed.
 - **Good to Do sections**: "Not completed" and "Completed". A completed item stays there until it is due again. An item that isn't due yet and wasn't done last time is listed last under "Not completed", with its next due date.
 - **Marking done**: long-press a repeating task (again to undo); a tap opens it. One-time tasks keep a checkbox, with the due date on the right.
 - **Today layout**: a one-time tasks section on top (overdue first, then by due date), then routines sorted by score. Completed items move to a "Done today" group until midnight.
@@ -116,6 +116,10 @@ One alarm per task, set for the next time it is due and still undone. Use `setEx
 *Accept:* `adb shell bmgr backupnow` then restore brings tasks back (manual).
 
 ## Backlog (not scheduled)
+- **Score progress bar.** Fill the background of each repeating task as far as its score (last 7 entries, already used for sorting), like a progress bar behind the row. Suggested: no fill for a new task without a score.
+- **Category separators.** Dividers between the sections of a list, such as One-time tasks, Routines and Done today.
+- **Remove repeat details from the task list.** Drop the line under a repeating task's name that says how often it repeats, such as "Every day" or "3 times a day". It stays visible when the task is opened.
+  *To decide:* whether the reminder time on the same line goes too, and whether "Overdue" and the next due date stay (suggested: keep those two).
 - **"Someday" ideas.** Give ideas with no date and no schedule (for example "Call an old friend") a proper place. Since Good to Do items must repeat, these are now one-time tasks without a due date, mixed in at the bottom of the One-time list.
   *To decide:* a separate "Someday" section in One-time, a list of its own, or something else; and whether an idea can be turned into a routine or a dated task later.
 

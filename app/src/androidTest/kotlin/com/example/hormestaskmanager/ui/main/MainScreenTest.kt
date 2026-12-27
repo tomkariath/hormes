@@ -97,7 +97,11 @@ class MainScreenTest {
     }
     waitForText("One-time tasks")
     rule.onNodeWithContentDescription("Pay rent").performClick()
-    waitForText("Done today")
+    // What is done starts out of sight.
+    waitForText("Done today (1)")
+    rule.onNodeWithContentDescription("Pay rent").assertDoesNotExist()
+    rule.onNodeWithText("Done today (1)").performClick()
+    waitForText("Pay rent")
     rule.onNodeWithContentDescription("Pay rent").performClick()
     waitForText("One-time tasks")
   }
@@ -117,7 +121,8 @@ class MainScreenTest {
     waitForText("50% done today")
     longPress()
     waitForText("100% done today")
-    rule.onNodeWithText("Done today").assertExists()
+    rule.onNodeWithText("Done today (1)").performClick()
+    waitForText("Drink water")
     longPress()
     waitForText("50% done today")
     longPress()
@@ -251,7 +256,7 @@ class MainScreenTest {
     }
     waitForText("Every month")
     rule.onNodeWithText("Descale kettle").performTouchInput { longClick() }
-    waitForText("Done today")
+    waitForText("Done today (1)")
     val open = runBlocking { repository.search("kettle").first().single().open!! }
     assertEquals(LocalDate.now(clock).plusMonths(1), open.dueDate)
   }
