@@ -10,6 +10,7 @@ import com.example.hormestaskmanager.data.DeletedTask
 import com.example.hormestaskmanager.data.TaskRepository
 import com.example.hormestaskmanager.domain.TaskDraft
 import com.example.hormestaskmanager.domain.TaskKind
+import com.example.hormestaskmanager.domain.TaskWithHistory
 import com.example.hormestaskmanager.domain.isInToday
 import com.example.hormestaskmanager.ui.search.SearchResults
 import com.example.hormestaskmanager.ui.search.searchResults
@@ -45,6 +46,30 @@ sealed interface MainMessage {
 
   /** A saved routine that isn't in Today yet, so the user knows where it went. */
   data class NextDue(val date: LocalDate) : MainMessage
+
+  /** A saved task that is on another page than the one the user is on. */
+  data class SavedIn(val page: MainPage) : MainMessage
+}
+
+/** What to say after saving [saved] on [page], or null if the user can see it there. */
+fun savedMessage(saved: TaskWithHistory, page: MainPage, today: LocalDate): MainMessage? {
+  val task = saved.task
+  val home =
+    when (task.kind) {
+      TaskKind.ROUTINE -> {
+        val nextDue = saved.open?.dueDate
+        if (nextDue != null && saved.occurrences.none { it.isInToday(today) }) {
+          return MainMessage.NextDue(nextDue)
+        }
+        MainPage.TODAY
+      }
+      TaskKind.ONE_TIME -> {
+        val alsoInToday = task.dueDate != null && task.dueDate <= today
+        if (page == MainPage.TODAY && alsoInToday) MainPage.TODAY else MainPage.ONE_TIME
+      }
+      TaskKind.GOOD_TO_DO -> MainPage.GOOD_TO_DO
+    }
+  return if (home == page) null else MainMessage.SavedIn(home)
 }
 
 class MainViewModel(private val repository: TaskRepository, private val clock: Clock) :
@@ -113,8 +138,11 @@ class MainViewModel(private val repository: TaskRepository, private val clock: C
     }
   }
 
-  /** Adds a task, or updates it if [id] is given. [startDate] is only for a new routine. */
-  fun save(id: Long?, draft: TaskDraft, startDate: LocalDate) {
+  /**
+   * Adds a task, or updates it if [id] is given. [startDate] is only for a new repeating task.
+   * [page] is where the user is, or null in search, where every task can be found.
+   */
+  fun save(id: Long?, draft: TaskDraft, startDate: LocalDate, page: MainPage?) {
     refreshToday()
     viewModelScope.launch {
       val savedId =
@@ -123,12 +151,9 @@ class MainViewModel(private val repository: TaskRepository, private val clock: C
           repository.update(id, draft)
           id
         }
-      if (draft.kind != TaskKind.ROUTINE) return@launch
-      val routine = repository.getTask(savedId) ?: return@launch
-      val nextDue = routine.open?.dueDate ?: return@launch
-      if (routine.occurrences.none { it.isInToday(today.value) }) {
-        messageChannel.send(MainMessage.NextDue(nextDue))
-      }
+      if (page == null) return@launch
+      val saved = repository.getTask(savedId) ?: return@launch
+      savedMessage(saved, page, today.value)?.let { messageChannel.send(it) }
     }
   }
 

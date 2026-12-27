@@ -6,6 +6,7 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 ## Decisions from Q&A
 - **Good to Do** items always repeat and get full score tracking, like routines. They never appear in Today. An idea without a schedule is a one-time task without a due date.
 - **Day columns** (replaced the 7-day strip and the score on each row): name on the left, then a mark for today and each of the last 3 days, today first. ✓ done, ✗ missed, ○ due, · not due, or a count for X times a day. Days before a new task started show ✗. A completion counts on the day it was made. Tasks are still sorted by score.
+- **Choosing the kind**: the editor offers Routine, One-time and Good to Do for a new task on every tab, starting with the tab's own kind (Routine on Today). A routine and a Good to Do item can turn into each other later and keep their history.
 - **Marking done**: long-press a repeating task (again to undo); a tap opens it. One-time tasks keep a checkbox, with the due date on the right.
 - **Today layout**: a one-time tasks section on top (overdue first, then by due date), then routines sorted by score. Completed items move to a "Done today" group until midnight.
 - **Raise minSdk to 26** so we can use `java.time` without desugaring.

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -51,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.domain.TaskDraft
@@ -65,8 +67,8 @@ import kotlinx.coroutines.launch
 private const val DEFAULT_REMINDER_MINUTE = 9 * 60
 
 /**
- * Edits [task], or adds a new one of [initialKind] if it is null. A new routine can be switched to a
- * one-time task, because both can be added from Today. [onSave] gets the task and its start date, which
+ * Edits [task], or adds a new one if it is null. A new task can be of any kind, starting with
+ * [initialKind]. An existing routine or Good to Do item can turn into the other. [onSave] gets the task and its start date, which
  * only matters for a new repeating task.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -112,11 +114,13 @@ private fun TaskEditor(
   onSave: (TaskDraft, LocalDate) -> Unit,
   onDelete: () -> Unit,
 ) {
-  val newInToday = task == null && initialKind == TaskKind.ROUTINE
   var kind by rememberSaveable { mutableStateOf(initialKind) }
   var title by rememberSaveable { mutableStateOf(task?.title.orEmpty()) }
   var notes by rememberSaveable { mutableStateOf(task?.notes.orEmpty()) }
-  var dueDate by rememberSaveable { mutableStateOf(if (newInToday) today else task?.dueDate) }
+  var dueDate by rememberSaveable { 
+    // A task added from Today is most likely for today.
+    mutableStateOf(if (task == null && initialKind == TaskKind.ROUTINE) today else task?.dueDate)
+  }
   var reminder by rememberSaveable { mutableStateOf(task?.reminderMinute) }
   var ruleForm by rememberSaveable {
     mutableStateOf(RuleForm.from(task?.schedule?.rule, today))
@@ -145,7 +149,13 @@ private fun TaskEditor(
       text = stringResource(if (task == null) R.string.new_task else R.string.edit_task),
       style = MaterialTheme.typography.titleLarge,
     )
-    if (newInToday) KindPicker(kind, onChange = { kind = it })
+    if (task == null || repeats) {
+      KindPicker(
+        kinds = if (task == null) TaskKind.entries else TaskKind.entries - TaskKind.ONE_TIME,
+        selected = kind,
+        onChange = { kind = it },
+      )
+    }
     OutlinedTextField(
       value = title,
       onValueChange = { title = it },
@@ -253,20 +263,55 @@ private fun TaskEditor(
   }
 }
 
+private val TaskKind.label: Int
+  get() =
+    when (this) {
+      TaskKind.ROUTINE -> R.string.kind_routine
+      TaskKind.ONE_TIME -> R.string.tab_one_time
+      TaskKind.GOOD_TO_DO -> R.string.tab_good_to_do
+    }
+
+private val TaskKind.hint: Int
+  get() =
+    when (this) {
+      TaskKind.ROUTINE -> R.string.kind_routine_hint
+      TaskKind.ONE_TIME -> R.string.kind_one_time_hint
+      TaskKind.GOOD_TO_DO -> R.string.kind_good_to_do_hint
+    }
+
 @Composable
-private fun KindPicker(selected: TaskKind, onChange: (TaskKind) -> Unit) {
-  val kinds =
-    listOf(TaskKind.ROUTINE to R.string.kind_routine, TaskKind.ONE_TIME to R.string.kind_one_time)
-  SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-    kinds.forEachIndexed { index, (kind, label) ->
-      SegmentedButton(
-        selected = kind == selected,
-        onClick = { onChange(kind) },
-        shape = SegmentedButtonDefaults.itemShape(index, kinds.size),
-      ) {
-        Text(stringResource(label))
+private fun KindPicker(
+  kinds: List<TaskKind>,
+  selected: TaskKind,
+  onChange: (TaskKind) -> Unit,
+) {
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+      kinds.forEachIndexed { index, kind ->
+        SegmentedButton(
+          selected = kind == selected,
+          onClick = { onChange(kind) },
+          shape = SegmentedButtonDefaults.itemShape(index, kinds.size),
+          // No check mark, so that three labels fit on a small screen.
+          icon = {},
+        ) {
+          Text(
+            text = stringResource(kind.label),
+            maxLines = 1,
+            autoSize =
+              TextAutoSize.StepBased(
+                minFontSize = 8.sp,
+                maxFontSize = MaterialTheme.typography.labelLarge.fontSize,
+              ),
+          )
+        }
       }
     }
+    Text(
+      text = stringResource(selected.hint),
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
   }
 }
 

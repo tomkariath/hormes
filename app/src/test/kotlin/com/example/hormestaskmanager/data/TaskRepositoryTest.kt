@@ -256,4 +256,28 @@ class TaskRepositoryTest {
     assertEquals(listOf("a_b"), titles("a_b"))
     assertEquals(listOf("""c\d"""), titles("""c\d"""))
   }
+
+  @Test
+  fun routineAndGoodToDo_canSwitch_andKeepHistoryAndSchedule() = runBlocking {
+    val id = repository.create(routine(RepeatRule.EveryNMonths(2, 4, anchor = day0)))
+    repository.complete(id)
+    clock.date = day(5)
+    val before = task(id)
+    val draft = TaskDraft(TaskKind.GOOD_TO_DO, "Run", rule = before.task.schedule!!.rule)
+    repository.update(id, draft)
+    assertEquals(before.copy(task = before.task.copy(kind = TaskKind.GOOD_TO_DO)), task(id))
+    repository.update(id, draft.copy(kind = TaskKind.ROUTINE))
+    assertEquals(before, task(id))
+  }
+
+  @Test
+  fun oneTimeTask_cannotBecomeARoutine_orBack() {
+    val oneTime = TaskDraft(TaskKind.ONE_TIME, "Post")
+    val routine = routine(RepeatRule.Daily)
+    for ((from, to) in listOf(oneTime to routine, routine to oneTime)) {
+      assertThrows(IllegalArgumentException::class.java) {
+        runBlocking { repository.update(repository.create(from), to) }
+      }
+    }
+  }
 }

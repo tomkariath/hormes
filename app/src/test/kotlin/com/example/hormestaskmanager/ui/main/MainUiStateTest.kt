@@ -160,4 +160,26 @@ class MainUiStateTest {
     assertEquals(today.plusDays(2), groups.first().second.single().scheduled!!.nextDue)
     assertEquals(emptyList<Any>(), searchResults("x", emptyList(), today).groups)
   }
+
+  @Test
+  fun savedMessage_saysWhereATaskWent_onlyIfItIsElsewhere() {
+    fun message(saved: TaskWithHistory, page: MainPage) = savedMessage(saved, page, today)
+    val daily = routine(1, "Run", Occurrence(today))
+    assertNull(message(daily, MainPage.TODAY))
+    assertEquals(MainMessage.SavedIn(MainPage.TODAY), message(daily, MainPage.GOOD_TO_DO))
+
+    val later = routine(2, "Bins", Occurrence(today.plusDays(2)))
+    assertEquals(MainMessage.NextDue(today.plusDays(2)), message(later, MainPage.TODAY))
+
+    val dueToday = TaskWithHistory(task(3, 0), emptyList())
+    val undated = TaskWithHistory(task(4, null), emptyList())
+    assertNull(message(dueToday, MainPage.TODAY))
+    assertNull(message(dueToday, MainPage.ONE_TIME))
+    assertNull(message(undated, MainPage.ONE_TIME))
+    assertEquals(MainMessage.SavedIn(MainPage.ONE_TIME), message(undated, MainPage.TODAY))
+
+    val good = later.copy(task = later.task.copy(kind = TaskKind.GOOD_TO_DO))
+    assertNull(message(good, MainPage.GOOD_TO_DO))
+    assertEquals(MainMessage.SavedIn(MainPage.GOOD_TO_DO), message(good, MainPage.TODAY))
+  }
 }

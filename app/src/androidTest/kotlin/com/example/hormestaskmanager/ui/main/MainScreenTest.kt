@@ -1,7 +1,10 @@
 package com.example.hormestaskmanager.ui.main
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher.Companion.expectValue
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -179,5 +182,30 @@ class MainScreenTest {
     // Closing search returns to the page it was opened from.
     rule.onNodeWithContentDescription("Close search").performClick()
     waitForText("No one-time tasks yet")
+  }
+
+  @Test
+  fun goodToDo_canBeAddedFromToday_andTurnedIntoARoutine() {
+    fun kind(label: String) =
+      rule.onNode(hasText(label) and expectValue(SemanticsProperties.Role, Role.RadioButton))
+    waitForText("Nothing due today")
+    rule.onNodeWithContentDescription("Add task").performClick()
+    kind("Good to Do").performClick()
+    waitForText("Repeats, but never shows on Today")
+    rule.onNodeWithText("Title").performTextInput("Stretch")
+    rule.onNodeWithText("Save").performScrollTo().performClick()
+    waitForText("Saved in Good to Do")
+    rule.onNodeWithText("Nothing due today").assertExists()
+
+    rule.onNodeWithText("Good to Do").performClick()
+    waitForText("Stretch")
+    rule.onNodeWithText("Stretch").performClick()
+    kind("One-time").assertDoesNotExist()
+    kind("Routine").performClick()
+    rule.onNodeWithText("Save").performScrollTo().performClick()
+    waitForText("Saved in Today")
+    rule.onNodeWithText("Today").performClick()
+    waitForText("0% done today")
+    rule.onNodeWithText("Stretch").assertExists()
   }
 }

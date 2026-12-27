@@ -67,14 +67,16 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
     }
 
   /**
-   * Saves an edited task. A changed rule keeps the history and counts from today. The kind can't
-   * change.
+   * Saves an edited task. A changed rule keeps the history and counts from today. A routine and a
+   * Good to Do item can turn into each other, but not into a one-time task or back.
    */
   suspend fun update(id: Long, draft: TaskDraft) {
     database.withTransaction {
       reconcile(id)
       val row = requireTask(id)
-      require(draft.kind == row.task.kind) { "the kind of a task can't change" }
+      require((draft.kind == TaskKind.ONE_TIME) == (row.task.kind == TaskKind.ONE_TIME)) {
+        "a ${row.task.kind} task can't become ${draft.kind}"
+      }
 
       val oldSchedule = row.task.rule?.toDomain()
       val newSchedule =
@@ -84,6 +86,7 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
 
       dao.update(
         row.task.copy(
+          kind = draft.kind,
           title = draft.title.trim(),
           notes = draft.cleanNotes(),
           dueDate = draft.dueDate,

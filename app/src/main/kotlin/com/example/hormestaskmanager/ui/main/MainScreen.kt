@@ -85,6 +85,8 @@ fun MainScreen(
   val doneMessage = stringResource(R.string.task_done)
   val countMessage = stringResource(R.string.counter_description)
   val notDueMessage = stringResource(R.string.not_due_until)
+  val savedInMessage = stringResource(R.string.saved_in)
+  val pageTitles = MainPage.entries.map { stringResource(it.title) }
   val nextDueMessage = stringResource(R.string.saved_next_due)
   val dateFormatter = formatter("EEEdMMMyyyy")
   LaunchedEffect(viewModel) {
@@ -105,6 +107,8 @@ fun MainScreen(
         }
         is MainMessage.NotDueYet ->
           snackbarHostState.showSnackbar(notDueMessage.format(dateFormatter.format(message.date)))
+        is MainMessage.SavedIn ->
+          snackbarHostState.showSnackbar(savedInMessage.format(pageTitles[message.page.ordinal]))
         is MainMessage.NextDue ->
           snackbarHostState.showSnackbar(nextDueMessage.format(dateFormatter.format(message.date)))
       }
@@ -164,7 +168,10 @@ fun MainScreen(
         task = task,
         today = current.today,
         initialKind = kind,
-        onSave = { draft, startDate -> viewModel.save(task?.id, draft, startDate) },
+        onSave = { draft, startDate ->
+          val page = MainPage.entries[pagerState.currentPage].takeIf { !searching }
+          viewModel.save(task?.id, draft, startDate, page)
+        },
         onDelete = { viewModel.delete(editingId) },
         onDismiss = { editing = null },
       )
