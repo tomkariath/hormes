@@ -120,6 +120,8 @@ One alarm per task, set for the next time it is due and still undone. Use `setEx
 - **Category separators.** Dividers between the sections of a list, such as One-time tasks, Routines and Done today.
 - **Remove repeat details from the task list.** Drop the line under a repeating task's name that says how often it repeats, such as "Every day" or "3 times a day". It stays visible when the task is opened.
   *To decide:* whether the reminder time on the same line goes too, and whether "Overdue" and the next due date stay (suggested: keep those two).
+- **Task info screen with stats.** Tapping a task opens an info screen with its details and stats, instead of going straight to the editor. An Edit button there opens the editor.
+  *To decide:* which stats to show (for example score, current and best streak, times done and missed, a longer history), whether past days beyond the last 3 can be corrected there, and what one-time tasks show, since they have no history.
 - **"Someday" ideas.** Give ideas with no date and no schedule (for example "Call an old friend") a proper place. Since Good to Do items must repeat, these are now one-time tasks without a due date, mixed in at the bottom of the One-time list.
   *To decide:* a separate "Someday" section in One-time, a list of its own, or something else; and whether an idea can be turned into a routine or a dated task later.
 
