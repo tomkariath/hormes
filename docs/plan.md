@@ -122,6 +122,10 @@ One alarm per task, set for the next time it is due and still undone. Use `setEx
   *To decide:* whether the reminder time on the same line goes too, and whether "Overdue" and the next due date stay (suggested: keep those two).
 - **Task info screen with stats.** Tapping a task opens an info screen with its details and stats, instead of going straight to the editor. An Edit button there opens the editor.
   *To decide:* which stats to show (for example score, current and best streak, times done and missed, a longer history), whether past days beyond the last 3 can be corrected there, and what one-time tasks show, since they have no history.
+- **Repeat X times a week or month.** Like "X times a day", but counted over a week or a month, on any days (for example "Gym, 3 times a week").
+  *To decide:* whether a week starts on Monday or follows the phone's setting; whether two completions on one day count as two; what the day marks show, since no single day is due; whether the task leaves Today once it is done for the day or only when the target is reached; and how a partly met target scores (suggested: as a fraction, like X times a day).
+- **Rearrange one-time tasks.** Let the user put one-time tasks in their own order, for example by dragging. Today they are sorted by due date, with undated ones last. Saving the order needs a new database column, a migration and a test.
+  *To decide:* whether the user's order replaces sorting by due date or only applies to tasks without a date or with the same date; how to drag, since a long press marks repeating tasks done (suggested: a drag handle); and whether the order also applies on Today.
 - **"Someday" ideas.** Give ideas with no date and no schedule (for example "Call an old friend") a proper place. Since Good to Do items must repeat, these are now one-time tasks without a due date, mixed in at the bottom of the One-time list.
   *To decide:* a separate "Someday" section in One-time, a list of its own, or something else; and whether an idea can be turned into a routine or a dated task later.
 
