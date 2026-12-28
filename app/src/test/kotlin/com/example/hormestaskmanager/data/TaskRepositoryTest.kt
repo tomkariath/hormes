@@ -98,6 +98,22 @@ class TaskRepositoryTest {
   }
 
   @Test
+  fun todaysCount_canBeSetAndRestored() = runBlocking {
+    val id = repository.create(routine(RepeatRule.TimesPerDay(3)))
+    repeat(2) { repository.complete(id) }
+    val edited = repository.setDayCount(id, day(0), 1)!!
+    assertEquals(1, task(id).open!!.doneCount)
+    repository.setDayCount(id, day(0), 0)
+    assertEquals(listOf(day(0) to OPEN), history(id))
+    repository.restore(edited)
+    assertEquals(2, task(id).open!!.doneCount)
+    assertNull(repository.setDayCount(id, day(1), 1))
+
+    val daily = repository.create(routine(RepeatRule.Daily))
+    assertNull(repository.setDayCount(daily, day(0), 1))
+  }
+
+  @Test
   fun timesPerWeek_countsADayOnce_andUndoes() = runBlocking {
     val id = repository.create(routine(RepeatRule.TimesPerWeek(2)))
     assertTrue(repository.complete(id))

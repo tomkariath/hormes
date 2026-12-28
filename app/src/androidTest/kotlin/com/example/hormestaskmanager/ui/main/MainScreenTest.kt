@@ -275,6 +275,33 @@ class MainScreenTest {
   }
 
   @Test
+  fun todaysCount_canBeLowered_inTheListAndOnTheInfoScreen() {
+    runBlocking {
+      val id =
+        repository.create(TaskDraft(TaskKind.ROUTINE, "Water", rule = RepeatRule.TimesPerDay(4)))
+      repeat(3) { repository.complete(id) }
+    }
+    fun waitForCount(count: Int) =
+      rule.waitUntilAtLeastOneExists(hasContentDescription("Today: $count of 4"), 5_000)
+    waitForCount(3)
+    rule.onNodeWithContentDescription("Today: 3 of 4").performTouchInput { longClick() }
+    rule.onNodeWithContentDescription("One less").performClick()
+    rule.onNodeWithText("Save").performClick()
+    waitForCount(2)
+    waitForText("50% done today")
+
+    rule.onNodeWithText("Water").performClick()
+    waitForText("2/4")
+    rule.onNodeWithContentDescription("One less").performClick()
+    waitForText("1/4")
+    rule.onNodeWithContentDescription("One less").performClick()
+    waitForText("0/4")
+    rule.onNodeWithContentDescription("One less").assertIsNotEnabled()
+    rule.onNodeWithContentDescription("One more").performClick()
+    waitForText("1/4")
+  }
+
+  @Test
   fun everyMonth_withoutADay_isNextDueAMonthAfterItIsDone() {
     runBlocking {
       val rule = RepeatRule.AfterCompletion(RepeatRule.Period.MONTH)

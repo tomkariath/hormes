@@ -138,6 +138,13 @@ class MainViewModel(private val repository: TaskRepository, private val clock: C
   private suspend fun progress(): Double? =
     mainUiState(repository.observeTasks().first(), today.value).progress
 
+  /** Signals [allDone] if a completion of a [kind] task took Today from [before] to 100%. */
+  private suspend fun celebrate(kind: TaskKind, before: Double?) {
+    // Good to Do items are never part of Today, whatever else changes at the same time.
+    if (kind == TaskKind.GOOD_TO_DO) return
+    if (before != null && before < 1.0 && progress() == 1.0) allDoneChannel.send(Unit)
+  }
+
   /** For an X-times-a-day routine, this adds one to today's count or takes one off. */
   fun setDone(id: Long, done: Boolean) {
     refreshToday()
@@ -149,10 +156,7 @@ class MainViewModel(private val repository: TaskRepository, private val clock: C
       val before = progress()
       val completed = repository.complete(id)
       val saved = repository.getTask(id) ?: return@launch
-      // Good to Do items are never part of Today, whatever else changes at the same time.
-      if (completed && saved.task.kind != TaskKind.GOOD_TO_DO) {
-        if (before != null && before < 1.0 && progress() == 1.0) allDoneChannel.send(Unit)
-      }
+      if (completed) celebrate(saved.task.kind, before)
       if (saved.task.schedule == null) return@launch
       if (completed) {
         val entry = saved.occurrences.last { it.isInToday(today.value) }
@@ -204,11 +208,13 @@ class MainViewModel(private val repository: TaskRepository, private val clock: C
     }
   }
 
-  /** Sets how often [item] was done on a past day. */
+  /** Sets how often [item] was done today or on a past day. */
   fun setDayCount(item: RoutineItem, date: LocalDate, count: Int, required: Int) {
     refreshToday()
     viewModelScope.launch {
+      val before = progress()
       repository.setDayCount(item.task.id, date, count)?.let {
+        if (date == today.value) celebrate(item.task.kind, before)
         messageChannel.send(MainMessage.DayChanged(it, item.task.title, date, count, required))
       }
     }

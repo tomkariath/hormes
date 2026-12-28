@@ -215,9 +215,23 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
   suspend fun setDayDone(id: Long, date: LocalDate, done: Boolean): EditedDay? =
     editDay(id, date) { if (done) markDone(it, date) else markNotDone(it, date) }
 
-  /** Sets the count of an X-times-a-day task on a past [date]. Null if the day isn't over. */
+  /** Sets the count of an X-times-a-day task on [date]. Null if that is after today. */
   suspend fun setDayCount(id: Long, date: LocalDate, count: Int): EditedDay? =
-    editDay(id, date) { setCount(it, date, count) }
+    database.withTransaction {
+      if (date == today()) setTodayCount(id, count)
+      else editDay(id, date) { setCount(it, date, count) }
+    }
+
+  /** Today's entry stays open whatever its count is, so only the count changes. */
+  private suspend fun setTodayCount(id: Long, count: Int): EditedDay? {
+    reconcile(id)
+    val row = requireTask(id)
+    val history = row.toDomain()
+    val open = history.open?.takeIf { it.dueDate == today() } ?: return null
+    if (history.task.schedule?.rule !is RepeatRule.TimesPerDay) return null
+    dao.update(open.copy(doneCount = count).toEntity(id))
+    return EditedDay(id, row.occurrences)
+  }
 
   suspend fun restore(edited: EditedDay) {
     database.withTransaction {

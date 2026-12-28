@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.DayCell
+import com.example.hormestaskmanager.domain.RepeatRule
 import com.example.hormestaskmanager.domain.TaskKind
 import com.example.hormestaskmanager.domain.TaskStats
 import com.example.hormestaskmanager.ui.FittingText
@@ -130,11 +132,15 @@ private fun Details(info: TaskInfo) {
   }
 }
 
-/** Marks the task done today, or takes that back. An X-times-a-day task can need both buttons. */
+/** Marks the task done today, or takes that back. An X-times-a-day task counts up and down. */
 @Composable
 private fun TodayButtons(info: TaskInfo, onDoneChange: (Boolean) -> Unit) {
   val item = info.item
   val entry = item.entry
+  if (info.rule is RepeatRule.TimesPerDay && entry.dueDate == info.today) {
+    TodayCount(entry.doneCount, entry.requiredCount, onDoneChange)
+    return
+  }
   Row(
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -148,17 +154,34 @@ private fun TodayButtons(info: TaskInfo, onDoneChange: (Boolean) -> Unit) {
         Text(stringResource(R.string.mark_done))
       }
     }
-    // The other days of a week are changed in the calendar.
-    if (if (entry.isWeekly) item.done else entry.doneCount > 0) {
+    if (item.done) {
       OutlinedButton(onClick = { onDoneChange(false) }, modifier = Modifier.weight(1f)) {
         Text(stringResource(R.string.undo_today))
       }
     }
-    if (entry.requiredCount > 1 && !entry.isWeekly) {
-      Text(
-        text = stringResource(R.string.counter, entry.doneCount, entry.requiredCount),
-        style = MaterialTheme.typography.titleMedium,
-      )
+  }
+}
+
+@Composable
+private fun TodayCount(done: Int, required: Int, onDoneChange: (Boolean) -> Unit) {
+  Row(
+    horizontalArrangement = Arrangement.spacedBy(16.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+      text = stringResource(R.string.section_done_today),
+      style = MaterialTheme.typography.titleMedium,
+      modifier = Modifier.weight(1f),
+    )
+    FilledTonalIconButton(onClick = { onDoneChange(false) }, enabled = done > 0) {
+      Icon(painterResource(R.drawable.ic_remove), stringResource(R.string.count_less))
+    }
+    Text(
+      text = stringResource(R.string.counter, done, required),
+      style = MaterialTheme.typography.titleLarge,
+    )
+    FilledTonalIconButton(onClick = { onDoneChange(true) }, enabled = done < required) {
+      Icon(painterResource(R.drawable.ic_add), stringResource(R.string.count_more))
     }
   }
 }

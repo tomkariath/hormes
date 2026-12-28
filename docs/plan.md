@@ -20,6 +20,7 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
   - A first week that starts late asks for no more days than it has left. A week that ends short scores as a fraction and ends the streak, which counts weeks. A week with nothing done is missed.
   - Its days are marked done or not due, never missed. Reminders come daily until the target is reached.
   - Changing a task to or from it keeps all finished entries. A week that is cut short this way counts as what was done.
+- **Lowering today's count** (X times a day): a long press on today's count opens the same counter as for past days. The info screen has − and + buttons. A long press on the rest of the row still adds one.
 - **Section headings** are shaded bands, which separate the sections of a list.
 - **Progress on Today** stays visible above the list while scrolling.
 - **Sparkles** play once when marking a task done brings Today to 100%, on whichever page that happens. Not when the app is opened at 100%, not for single tasks, and not if animations are turned off on the phone.

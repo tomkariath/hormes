@@ -43,7 +43,7 @@ internal val DAY_WIDTH = 40.dp
 /**
  * A repeating task: its name on the left and a mark for each of the last days on the right. A tap
  * opens it. A long press marks it done, adds one to today's count, or undoes it if it is done. A long
- * press on the mark of a past day changes that day instead. The background is filled as far as the
+ * press on the mark of a past day, or on today's count, changes that day instead. The background is filled as far as the
  * score goes; a new task has no fill.
  */
 @Composable
@@ -147,12 +147,15 @@ private fun Detail(item: RoutineItem, today: LocalDate) {
   )
 }
 
-/** The mark of one day. Today's belongs to the row, so only past days have their own long press. */
+/**
+ * The mark of one day, with its own long press to change it. Today's mark belongs to the row, except
+ * for a count, which can also be lowered.
+ */
 @Composable
 private fun DayMark(day: DayCell, today: LocalDate, onClick: () -> Unit, onEdit: () -> Unit) {
   val description = stringResource(R.string.day_description, dateText(day.date, today), dayStateText(day.state))
   val edit =
-    if (day.date == today) Modifier
+    if (day.date == today && day.requiredCount == 1) Modifier
     else
       Modifier.clip(CircleShape)
         .combinedClickable(
