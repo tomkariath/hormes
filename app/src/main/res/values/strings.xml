@@ -21,7 +21,6 @@
     <string name="due_yesterday">Yesterday</string>
     <string name="overdue">Overdue</string>
     <string name="due_overdue">Overdue · %1$s</string>
-    <string name="due_with_reminder">%1$s, %2$s</string>
 
     <string name="add_task">Add task</string>
     <string name="new_task">New task</string>
@@ -77,25 +76,6 @@
     <string name="repeat_monthly">Every month</string>
     <string name="repeat_every_n_months">Every few months</string>
     <string name="repeat_yearly">Every year</string>
-    <plurals name="rule_times_per_day">
-        <item quantity="one">%1$d time a day</item>
-        <item quantity="other">%1$d times a day</item>
-    </plurals>
-    <string name="rule_one_weekday">Every %1$s</string>
-    <plurals name="rule_every_n_days">
-        <item quantity="one">Every day</item>
-        <item quantity="other">Every %1$d days</item>
-    </plurals>
-    <string name="rule_monthly">Every month on day %1$d</string>
-    <plurals name="rule_every_n_months">
-        <item quantity="one">Every month on day %2$d</item>
-        <item quantity="other">Every %1$d months on day %2$d</item>
-    </plurals>
-    <plurals name="rule_months">
-        <item quantity="one">Every month</item>
-        <item quantity="other">Every %1$d months</item>
-    </plurals>
-    <string name="rule_yearly">Every year on %1$s</string>
 
     <string name="progress">%1$d%% done today</string>
     <string name="score">Score: %1$d%%</string>

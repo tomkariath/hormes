@@ -20,7 +20,6 @@ import java.time.ZoneId
  */
 data class RoutineItem(
   val task: Task,
-  val rule: RepeatRule,
   val entry: Occurrence,
   /** Null for a new routine. */
   val score: Double?,
@@ -133,7 +132,6 @@ internal fun TaskWithHistory.toRoutineItem(today: LocalDate): RoutineItem? {
   val entry = occurrences.lastOrNull { it.isInToday(today) } ?: open ?: return null
   return RoutineItem(
     task = task,
-    rule = rule,
     entry = entry,
     score = ScoreCalculator.score(occurrences, today),
     days =

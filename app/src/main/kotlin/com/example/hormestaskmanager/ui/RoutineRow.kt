@@ -78,7 +78,7 @@ fun RoutineRow(
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )
-      Detail(item, today)
+      Overdue(item, today)
       if (showNextDue && item.nextDue != null) {
         Text(
           text = stringResource(R.string.next_due, dateText(item.nextDue, today)),
@@ -118,22 +118,14 @@ private fun Modifier.scoreFill(score: Double?): Modifier {
   }
 }
 
-/** The overdue date, or the repeat rule and reminder time. */
+/** The date an overdue task was due. Nothing otherwise: how it repeats is only shown when opened. */
 @Composable
-private fun Detail(item: RoutineItem, today: LocalDate) {
-  val overdue = item.entry.status == OccurrenceStatus.OPEN && item.entry.dueDate < today
-  val rule = ruleText(item.rule)
+private fun Overdue(item: RoutineItem, today: LocalDate) {
+  if (item.entry.status != OccurrenceStatus.OPEN || item.entry.dueDate >= today) return
   Text(
-    text =
-      when {
-        overdue -> stringResource(R.string.due_overdue, dateText(item.entry.dueDate, today))
-        item.task.reminderMinute != null ->
-          stringResource(R.string.due_with_reminder, rule, timeText(item.task.reminderMinute))
-        else -> rule
-      },
+    text = stringResource(R.string.due_overdue, dateText(item.entry.dueDate, today)),
     style = MaterialTheme.typography.bodySmall,
-    color =
-      if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+    color = MaterialTheme.colorScheme.error,
   )
 }
 

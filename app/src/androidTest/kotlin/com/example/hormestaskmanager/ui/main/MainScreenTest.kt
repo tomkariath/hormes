@@ -267,7 +267,7 @@ class MainScreenTest {
       val rule = RepeatRule.AfterCompletion(RepeatRule.Period.MONTH)
       repository.create(TaskDraft(TaskKind.ROUTINE, "Descale kettle", rule = rule))
     }
-    waitForText("Every month")
+    waitForText("Descale kettle")
     rule.onNodeWithText("Descale kettle").performTouchInput { longClick() }
     waitForText("Done today (1)")
     val open = runBlocking { repository.search("kettle").first().single().open!! }
@@ -318,6 +318,17 @@ class MainScreenTest {
     val extra = repository.create(TaskDraft(TaskKind.ROUTINE, "Run", rule = RepeatRule.Daily))
     viewModel.delete(extra)
     assertNull(signal(1_000))
+  }
+
+  @Test
+  fun repeatRule_isShownOnlyWhenTheTaskIsOpened() {
+    runBlocking {
+      repository.create(TaskDraft(TaskKind.ROUTINE, "Read", rule = RepeatRule.Daily))
+    }
+    waitForText("Read")
+    rule.onNodeWithText("Every day", substring = true).assertDoesNotExist()
+    rule.onNodeWithText("Read").performClick()
+    waitForText("Every day")
   }
 
   @Test

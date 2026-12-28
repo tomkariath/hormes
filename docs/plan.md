@@ -11,6 +11,7 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 - **Days and dates are optional** for every week, month, few months and year. With one, the task stays on the calendar. Without one (`AfterCompletion`), it is next due a week, month, X months or year after it was last done, like every X days. Stored with the same rule types and an empty day, so there is no schema change.
 - **Theme**: light or dark, following the phone. The title bar is black in both.
 - **Score fill**: the background of each repeating task is filled from the left as far as its score (last 7 entries). A new task has none.
+- **Under a repeating task's name** there is only "Overdue" with its date, or the next due date where that is shown. How often it repeats and its reminder time are visible when the task is opened.
 - **Section headings** are shaded bands, which separate the sections of a list.
 - **Progress on Today** stays visible above the list while scrolling.
 - **Sparkles** play once when marking a task done brings Today to 100%, on whichever page that happens. Not when the app is opened at 100%, not for single tasks, and not if animations are turned off on the phone.
@@ -120,8 +121,6 @@ One alarm per task, set for the next time it is due and still undone. Use `setEx
 *Accept:* `adb shell bmgr backupnow` then restore brings tasks back (manual).
 
 ## Backlog (not scheduled)
-- **Remove repeat details from the task list.** Drop the line under a repeating task's name that says how often it repeats, such as "Every day" or "3 times a day". It stays visible when the task is opened.
-  *To decide:* whether the reminder time on the same line goes too, and whether "Overdue" and the next due date stay (suggested: keep those two).
 - **Task info screen with stats.** Tapping a task opens an info screen with its details and stats, instead of going straight to the editor. An Edit button there opens the editor.
   *To decide:* which stats to show (for example score, current and best streak, times done and missed, a longer history), whether past days beyond the last 3 can be corrected there, and what one-time tasks show, since they have no history.
 - **Repeat X times a week or month.** Like "X times a day", but counted over a week or a month, on any days (for example "Gym, 3 times a week").
