@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -113,6 +114,11 @@ class MainViewModel(private val repository: TaskRepository, private val clock: C
 
   val messages: Flow<MainMessage> = messageChannel.receiveAsFlow()
 
+  private val allDoneChannel = Channel<Unit>(Channel.CONFLATED)
+
+  /** Emits when marking a task done finishes everything in Today. */
+  val allDone: Flow<Unit> = allDoneChannel.receiveAsFlow()
+
   fun search(text: String) {
     _query.value = text
   }
@@ -128,6 +134,10 @@ class MainViewModel(private val repository: TaskRepository, private val clock: C
     today.value = LocalDate.now(clock)
   }
 
+  /** Read from the database, because [uiState] may not have caught up with a change yet. */
+  private suspend fun progress(): Double? =
+    mainUiState(repository.observeTasks().first(), today.value).progress
+
   /** For an X-times-a-day routine, this adds one to today's count or takes one off. */
   fun setDone(id: Long, done: Boolean) {
     refreshToday()
@@ -136,8 +146,14 @@ class MainViewModel(private val repository: TaskRepository, private val clock: C
         repository.undoComplete(id)
         return@launch
       }
+      val before = progress()
       val completed = repository.complete(id)
-      val saved = repository.getTask(id)?.takeIf { it.task.schedule != null } ?: return@launch
+      val saved = repository.getTask(id) ?: return@launch
+      // Good to Do items are never part of Today, whatever else changes at the same time.
+      if (completed && saved.task.kind != TaskKind.GOOD_TO_DO) {
+        if (before != null && before < 1.0 && progress() == 1.0) allDoneChannel.send(Unit)
+      }
+      if (saved.task.schedule == null) return@launch
       if (completed) {
         val entry = saved.occurrences.last { it.isInToday(today.value) }
         messageChannel.send(

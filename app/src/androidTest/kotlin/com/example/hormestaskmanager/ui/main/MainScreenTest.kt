@@ -4,7 +4,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsMatcher.Companion.expectValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.room.Room
@@ -31,8 +34,11 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -225,8 +231,15 @@ class MainScreenTest {
     fun longPress() =
       rule.onNodeWithContentDescription("Yesterday", substring = true).performTouchInput { longClick() }
     waitForDay("missed")
+    // A new task has no score yet.
+    rule.onNode(hasText("Run") and SemanticsMatcher.keyIsDefined(SemanticsProperties.StateDescription))
+      .assertDoesNotExist()
     longPress()
     waitForDay("done")
+    rule.waitUntilAtLeastOneExists(
+      hasText("Run") and expectValue(SemanticsProperties.StateDescription, "Score: 100%"),
+      5_000,
+    )
     rule.onNodeWithText("Undo").performClick()
     waitForDay("missed")
     rule.onNodeWithText("0% done today").assertExists()
@@ -280,6 +293,47 @@ class MainScreenTest {
     waitForText("Routines (1)")
     rule.onNodeWithText("Routines (1)").performClick()
     waitForText("Run")
+  }
+
+  @Test
+  fun allDone_isSentOnlyWhenMarkingATaskDoneFinishesToday() = runBlocking {
+    // Not the screen's own view model, because each signal goes to one collector.
+    val viewModel = MainViewModel(repository, clock)
+    suspend fun signal(wait: Long) = withTimeoutOrNull(wait) { viewModel.allDone.first() }
+    val rent =
+      repository.create(TaskDraft(TaskKind.ONE_TIME, "Pay rent", dueDate = LocalDate.now(clock)))
+    val water =
+      repository.create(TaskDraft(TaskKind.ROUTINE, "Water", rule = RepeatRule.TimesPerDay(2)))
+    val stretch =
+      repository.create(TaskDraft(TaskKind.GOOD_TO_DO, "Stretch", rule = RepeatRule.Daily))
+
+    viewModel.setDone(rent, true)
+    viewModel.setDone(water, true)
+    assertNull(signal(1_000))
+    viewModel.setDone(water, true)
+    assertNotNull(signal(5_000))
+
+    // Neither a Good to Do item nor deleting the last open task counts.
+    viewModel.setDone(stretch, true)
+    val extra = repository.create(TaskDraft(TaskKind.ROUTINE, "Run", rule = RepeatRule.Daily))
+    viewModel.delete(extra)
+    assertNull(signal(1_000))
+  }
+
+  @Test
+  fun progress_staysVisibleWhileScrolling() {
+    runBlocking {
+      repeat(30) { i ->
+        repository.create(TaskDraft(TaskKind.ROUTINE, "Task ${i + 10}", rule = RepeatRule.Daily))
+      }
+    }
+    waitForText("Task 10")
+    rule
+      .onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+      .performScrollToNode(hasText("Task 39"))
+    rule.onNodeWithText("Task 39").assertIsDisplayed()
+    rule.onNodeWithText("Task 10").assertDoesNotExist()
+    rule.onNodeWithText("0% done today").assertIsDisplayed()
   }
 
   @Test

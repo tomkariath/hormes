@@ -10,6 +10,10 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 - **Correcting past days**: long-press a past day's mark to switch it between done and not done, or to set the count for X times a day (`DayEditor`). A completion on a day when nothing was due completes the previous missed or overdue entry late, or else is stored as an extra completion due that day. "Every X days" then counts from the corrected date.
 - **Days and dates are optional** for every week, month, few months and year. With one, the task stays on the calendar. Without one (`AfterCompletion`), it is next due a week, month, X months or year after it was last done, like every X days. Stored with the same rule types and an empty day, so there is no schema change.
 - **Theme**: light or dark, following the phone. The title bar is black in both.
+- **Score fill**: the background of each repeating task is filled from the left as far as its score (last 7 entries). A new task has none.
+- **Section headings** are shaded bands, which separate the sections of a list.
+- **Progress on Today** stays visible above the list while scrolling.
+- **Sparkles** play once when marking a task done brings Today to 100%, on whichever page that happens. Not when the app is opened at 100%, not for single tasks, and not if animations are turned off on the phone.
 - **Sections** collapse with a tap on their title, which then shows how many items are hidden. All start open except "Done today" on Today and "Completed" on One-time. The state lasts until the app is closed.
 - **Good to Do sections**: "Not completed" and "Completed". A completed item stays there until it is due again. An item that isn't due yet and wasn't done last time is listed last under "Not completed", with its next due date.
 - **Marking done**: long-press a repeating task (again to undo); a tap opens it. One-time tasks keep a checkbox, with the due date on the right.
@@ -116,8 +120,6 @@ One alarm per task, set for the next time it is due and still undone. Use `setEx
 *Accept:* `adb shell bmgr backupnow` then restore brings tasks back (manual).
 
 ## Backlog (not scheduled)
-- **Score progress bar.** Fill the background of each repeating task as far as its score (last 7 entries, already used for sorting), like a progress bar behind the row. Suggested: no fill for a new task without a score.
-- **Category separators.** Dividers between the sections of a list, such as One-time tasks, Routines and Done today.
 - **Remove repeat details from the task list.** Drop the line under a repeating task's name that says how often it repeats, such as "Every day" or "3 times a day". It stays visible when the task is opened.
   *To decide:* whether the reminder time on the same line goes too, and whether "Overdue" and the next due date stay (suggested: keep those two).
 - **Task info screen with stats.** Tapping a task opens an info screen with its details and stats, instead of going straight to the editor. An Edit button there opens the editor.
@@ -126,6 +128,8 @@ One alarm per task, set for the next time it is due and still undone. Use `setEx
   *To decide:* whether a week starts on Monday or follows the phone's setting; whether two completions on one day count as two; what the day marks show, since no single day is due; whether the task leaves Today once it is done for the day or only when the target is reached; and how a partly met target scores (suggested: as a fraction, like X times a day).
 - **Rearrange one-time tasks.** Let the user put one-time tasks in their own order, for example by dragging. Today they are sorted by due date, with undated ones last. Saving the order needs a new database column, a migration and a test.
   *To decide:* whether the user's order replaces sorting by due date or only applies to tasks without a date or with the same date; how to drag, since a long press marks repeating tasks done (suggested: a drag handle); and whether the order also applies on Today.
+- **Today widget.** A home screen widget that shows what is on Today. It has to update when a task changes, at midnight and after a restart, also while the app is closed.
+  *To decide:* whether tasks can be marked done from the widget or a tap only opens the app (widgets have no long press of their own); what it shows (suggested: the open tasks and the progress, without the day columns); which sizes; and whether to add the Jetpack Glance library, which needs approval, or use Android's built-in RemoteViews.
 - **"Someday" ideas.** Give ideas with no date and no schedule (for example "Call an old friend") a proper place. Since Good to Do items must repeat, these are now one-time tasks without a due date, mixed in at the bottom of the One-time list.
   *To decide:* a separate "Someday" section in One-time, a list of its own, or something else; and whether an idea can be turned into a routine or a dated task later.
 

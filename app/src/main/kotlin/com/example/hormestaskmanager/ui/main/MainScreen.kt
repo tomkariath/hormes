@@ -1,6 +1,7 @@
 package com.example.hormestaskmanager.ui.main
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -47,6 +48,7 @@ import com.example.hormestaskmanager.domain.TaskWithHistory
 import com.example.hormestaskmanager.ui.CountDialog
 import com.example.hormestaskmanager.ui.FittingText
 import com.example.hormestaskmanager.ui.Section
+import com.example.hormestaskmanager.ui.Sparkles
 import com.example.hormestaskmanager.ui.editor.TaskEditorSheet
 import com.example.hormestaskmanager.ui.formatter
 import com.example.hormestaskmanager.ui.goodtodo.GoodToDoPage
@@ -148,44 +150,45 @@ fun MainScreen(
     }
   }
 
-  if (searching) {
-    val query by viewModel.query.collectAsStateWithLifecycle()
-    val results by viewModel.searchResults.collectAsStateWithLifecycle()
-    SearchScreen(
-      query = query,
-      onQueryChange = viewModel::search,
-      results = results,
-      snackbarHostState = snackbarHostState,
-      onDoneChange = viewModel::setDone,
-      onDayEdit = onDayEdit,
-      onTaskClick = { editing = it },
-      onClose = {
-        searching = false
-        viewModel.search("")
-      },
-      modifier = modifier,
-    )
-  } else {
-    MainContent(
-      state = state,
-      pagerState = pagerState,
-      snackbarHostState = snackbarHostState,
-      onDoneChange = viewModel::setDone,
-      onDayEdit = onDayEdit,
-      collapsed = collapsed,
-      onToggle = { collapsed = if (it in collapsed) collapsed - it else collapsed + it },
-      onTaskClick = { editing = it },
-      onAddClick = { page ->
-        editing =
-          when (page) {
-            MainPage.TODAY -> NEW_IN_TODAY
-            MainPage.ONE_TIME -> NEW_ONE_TIME
-            MainPage.GOOD_TO_DO -> NEW_GOOD_TO_DO
-          }
-      },
-      onSearchClick = { searching = true },
-      modifier = modifier,
-    )
+  Box(modifier) {
+    if (searching) {
+      val query by viewModel.query.collectAsStateWithLifecycle()
+      val results by viewModel.searchResults.collectAsStateWithLifecycle()
+      SearchScreen(
+        query = query,
+        onQueryChange = viewModel::search,
+        results = results,
+        snackbarHostState = snackbarHostState,
+        onDoneChange = viewModel::setDone,
+        onDayEdit = onDayEdit,
+        onTaskClick = { editing = it },
+        onClose = {
+          searching = false
+          viewModel.search("")
+        },
+      )
+    } else {
+      MainContent(
+        state = state,
+        pagerState = pagerState,
+        snackbarHostState = snackbarHostState,
+        onDoneChange = viewModel::setDone,
+        onDayEdit = onDayEdit,
+        collapsed = collapsed,
+        onToggle = { collapsed = if (it in collapsed) collapsed - it else collapsed + it },
+        onTaskClick = { editing = it },
+        onAddClick = { page ->
+          editing =
+            when (page) {
+              MainPage.TODAY -> NEW_IN_TODAY
+              MainPage.ONE_TIME -> NEW_ONE_TIME
+              MainPage.GOOD_TO_DO -> NEW_GOOD_TO_DO
+            }
+        },
+        onSearchClick = { searching = true },
+      )
+    }
+    Sparkles(viewModel.allDone, Modifier.matchParentSize())
   }
 
   countEdit?.let { (item, day) ->

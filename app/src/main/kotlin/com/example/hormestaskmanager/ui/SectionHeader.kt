@@ -1,5 +1,6 @@
 package com.example.hormestaskmanager.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,8 +40,9 @@ enum class Section {
 }
 
 /**
- * A section title. A tap shows or hides the section's items, and [count] says how many are hidden.
- * If [daysUntil] is set, there is a label above each day column of the rows, ending with that day.
+ * A section title on a shaded band, which sets the section apart from the one above. A tap shows or
+ * hides the section's items, and [count] says how many are hidden. If [daysUntil] is set, there is a
+ * label above each day column of the rows, ending with that day.
  */
 @Composable
 fun SectionHeader(
@@ -56,6 +58,7 @@ fun SectionHeader(
     modifier =
       modifier
         .fillMaxWidth()
+        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         .clickable(onClickLabel = label, onClick = onToggle)
         .heightIn(min = 48.dp)
         .padding(start = 16.dp, end = 8.dp),

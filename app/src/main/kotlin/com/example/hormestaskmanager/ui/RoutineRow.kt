@@ -1,5 +1,6 @@
 package com.example.hormestaskmanager.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -14,15 +15,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.DayCell
@@ -30,13 +37,15 @@ import com.example.hormestaskmanager.domain.DayState
 import com.example.hormestaskmanager.domain.OccurrenceStatus
 import com.example.hormestaskmanager.ui.main.RoutineItem
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 internal val DAY_WIDTH = 40.dp
 
 /**
  * A repeating task: its name on the left and a mark for each of the last days on the right. A tap
  * opens it. A long press marks it done, adds one to today's count, or undoes it if it is done. A long
- * press on the mark of a past day changes that day instead.
+ * press on the mark of a past day changes that day instead. The background is filled as far as the
+ * score goes; a new task has no fill.
  */
 @Composable
 fun RoutineRow(
@@ -52,6 +61,7 @@ fun RoutineRow(
     modifier =
       modifier
         .fillMaxWidth()
+        .scoreFill(item.score)
         .combinedClickable(
           onLongClickLabel = stringResource(if (item.done) R.string.undo else R.string.mark_done),
           onLongClick = { onDoneChange(!item.done) },
@@ -85,6 +95,26 @@ fun RoutineRow(
         onEdit = { onDayEdit(day) },
       )
     }
+  }
+}
+
+/** Fills the background from the start, over [score] (0.0 to 1.0) of the width. */
+@Composable
+private fun Modifier.scoreFill(score: Double?): Modifier {
+  val fraction by animateFloatAsState(score?.toFloat() ?: 0f, label = "score")
+  val color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+  val described =
+    if (score == null) this
+    else {
+      val text = stringResource(R.string.score, (score * 100).roundToInt())
+      semantics { stateDescription = text }
+    }
+  return described.drawBehind {
+    // A small gap keeps the fills of neighbouring rows apart.
+    val gap = 2.dp.toPx()
+    val width = size.width * fraction
+    val start = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
+    drawRect(color, Offset(start, gap), Size(width, size.height - 2 * gap))
   }
 }
 

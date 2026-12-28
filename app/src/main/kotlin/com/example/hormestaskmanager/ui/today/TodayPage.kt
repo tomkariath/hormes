@@ -62,54 +62,57 @@ fun TodayPage(
       modifier = rowModifier,
     )
   }
-  // The bottom padding keeps the last row clear of the add button.
-  LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
-    item(key = "progress") { ProgressHeader(state.progress) }
-    if (state.todayOneTime.isNotEmpty()) {
-      item(key = Section.TODAY_ONE_TIME) {
-        SectionHeader(
-          title = stringResource(R.string.section_one_time),
-          count = state.todayOneTime.size,
-          expanded = Section.TODAY_ONE_TIME !in collapsed,
-          onToggle = { onToggle(Section.TODAY_ONE_TIME) },
-          modifier = Modifier.animateItem(),
-        )
+  Column(modifier.fillMaxSize()) {
+    // Above the list, so that it stays visible while scrolling.
+    ProgressHeader(state.progress)
+    // The bottom padding keeps the last row clear of the add button.
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+      if (state.todayOneTime.isNotEmpty()) {
+        item(key = Section.TODAY_ONE_TIME) {
+          SectionHeader(
+            title = stringResource(R.string.section_one_time),
+            count = state.todayOneTime.size,
+            expanded = Section.TODAY_ONE_TIME !in collapsed,
+            onToggle = { onToggle(Section.TODAY_ONE_TIME) },
+            modifier = Modifier.animateItem(),
+          )
+        }
+        if (Section.TODAY_ONE_TIME !in collapsed) {
+          items(state.todayOneTime, key = { it.id }) { oneTimeRow(it, Modifier.animateItem()) }
+        }
       }
-      if (Section.TODAY_ONE_TIME !in collapsed) {
-        items(state.todayOneTime, key = { it.id }) { oneTimeRow(it, Modifier.animateItem()) }
+      if (state.todayRoutines.isNotEmpty()) {
+        item(key = Section.TODAY_ROUTINES) {
+          SectionHeader(
+            title = stringResource(R.string.section_routines),
+            count = state.todayRoutines.size,
+            expanded = Section.TODAY_ROUTINES !in collapsed,
+            onToggle = { onToggle(Section.TODAY_ROUTINES) },
+            modifier = Modifier.animateItem(),
+            daysUntil = state.today,
+          )
+        }
+        if (Section.TODAY_ROUTINES !in collapsed) {
+          items(state.todayRoutines, key = { it.task.id }) { routineRow(it, Modifier.animateItem()) }
+        }
       }
-    }
-    if (state.todayRoutines.isNotEmpty()) {
-      item(key = Section.TODAY_ROUTINES) {
-        SectionHeader(
-          title = stringResource(R.string.section_routines),
-          count = state.todayRoutines.size,
-          expanded = Section.TODAY_ROUTINES !in collapsed,
-          onToggle = { onToggle(Section.TODAY_ROUTINES) },
-          modifier = Modifier.animateItem(),
-          daysUntil = state.today,
-        )
-      }
-      if (Section.TODAY_ROUTINES !in collapsed) {
-        items(state.todayRoutines, key = { it.task.id }) { routineRow(it, Modifier.animateItem()) }
-      }
-    }
-    if (state.doneToday.isNotEmpty() || state.doneRoutines.isNotEmpty()) {
-      // The day labels are only needed once.
-      val daysShown = state.todayRoutines.isNotEmpty() && Section.TODAY_ROUTINES !in collapsed
-      item(key = Section.TODAY_DONE) {
-        SectionHeader(
-          title = stringResource(R.string.section_done_today),
-          count = state.doneToday.size + state.doneRoutines.size,
-          expanded = Section.TODAY_DONE !in collapsed,
-          onToggle = { onToggle(Section.TODAY_DONE) },
-          modifier = Modifier.animateItem(),
-          daysUntil = state.today.takeIf { state.doneRoutines.isNotEmpty() && !daysShown },
-        )
-      }
-      if (Section.TODAY_DONE !in collapsed) {
-        items(state.doneToday, key = { it.id }) { oneTimeRow(it, Modifier.animateItem()) }
-        items(state.doneRoutines, key = { it.task.id }) { routineRow(it, Modifier.animateItem()) }
+      if (state.doneToday.isNotEmpty() || state.doneRoutines.isNotEmpty()) {
+        // The day labels are only needed once.
+        val daysShown = state.todayRoutines.isNotEmpty() && Section.TODAY_ROUTINES !in collapsed
+        item(key = Section.TODAY_DONE) {
+          SectionHeader(
+            title = stringResource(R.string.section_done_today),
+            count = state.doneToday.size + state.doneRoutines.size,
+            expanded = Section.TODAY_DONE !in collapsed,
+            onToggle = { onToggle(Section.TODAY_DONE) },
+            modifier = Modifier.animateItem(),
+            daysUntil = state.today.takeIf { state.doneRoutines.isNotEmpty() && !daysShown },
+          )
+        }
+        if (Section.TODAY_DONE !in collapsed) {
+          items(state.doneToday, key = { it.id }) { oneTimeRow(it, Modifier.animateItem()) }
+          items(state.doneRoutines, key = { it.task.id }) { routineRow(it, Modifier.animateItem()) }
+        }
       }
     }
   }
@@ -118,7 +121,7 @@ fun TodayPage(
 @Composable
 private fun ProgressHeader(progress: Double) {
   Column(
-    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+    modifier = Modifier.padding(16.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     Text(
