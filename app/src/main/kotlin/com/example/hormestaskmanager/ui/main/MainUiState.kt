@@ -49,7 +49,7 @@ data class MainUiState(
   val today: LocalDate,
   /** How much of Today is done, or null if there is nothing in it. */
   val progress: Double?,
-  /** One-time tasks due today or overdue, by due date. */
+  /** One-time tasks due today or overdue, by due date. The user's own order isn't used here. */
   val todayOneTime: List<Task>,
   /** Routines due today or overdue: new ones first, then the lowest score. */
   val todayRoutines: List<RoutineItem>,
@@ -57,7 +57,10 @@ data class MainUiState(
   val doneToday: List<Task>,
   /** Routines completed today, in the same order as [todayRoutines]. */
   val doneRoutines: List<RoutineItem>,
-  /** All open one-time tasks, by due date. Those without one come last. */
+  /**
+   * All open one-time tasks, by due date and then in the user's own order. Those without a date come
+   * last.
+   */
   val openOneTime: List<Task>,
   /** All completed one-time tasks, latest first. */
   val completedOneTime: List<Task>,
@@ -75,14 +78,12 @@ data class MainUiState(
 fun mainUiState(tasks: List<TaskWithHistory>, today: LocalDate): MainUiState {
   val (completed, open) =
     tasks.map { it.task }.filter { it.kind == TaskKind.ONE_TIME }.partition { it.completedAt != null }
-  val openSorted =
-    open.sortedWith(
-      compareBy<Task, LocalDate?>(nullsLast()) { it.dueDate }.thenBy { it.createdAt }.thenBy { it.id }
-    )
+  val byDueDate = compareBy<Task, LocalDate?>(nullsLast()) { it.dueDate }
+  val byAge = compareBy<Task> { it.createdAt }.thenBy { it.id }
   val completedSorted = completed.sortedByDescending { it.completedAt }
 
   fun Task.isDue() = dueDate != null && dueDate <= today
-  val todayOneTime = openSorted.filter { it.isDue() }
+  val todayOneTime = open.filter { it.isDue() }.sortedWith(byDueDate.then(byAge))
   val doneToday = completedSorted.filter { it.isDue() && it.completedOn == today }
 
   val routines =
@@ -103,7 +104,8 @@ fun mainUiState(tasks: List<TaskWithHistory>, today: LocalDate): MainUiState {
     todayRoutines = todayRoutines,
     doneToday = doneToday,
     doneRoutines = doneRoutines,
-    openOneTime = openSorted,
+    openOneTime =
+      open.sortedWith(byDueDate.thenBy(nullsLast()) { it.position }.then(byAge)),
     completedOneTime = completedSorted,
     goodToDo = goodToDoState(tasks.filter { it.task.kind == TaskKind.GOOD_TO_DO }, today),
     allTasks = tasks,

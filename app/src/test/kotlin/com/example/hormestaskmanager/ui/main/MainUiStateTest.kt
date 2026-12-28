@@ -47,6 +47,22 @@ class MainUiStateTest {
   }
 
   @Test
+  fun ownOrder_appliesWithinADueDate_andNotOnToday() {
+    val state =
+      state(
+        task(1, 0),
+        task(2, 0).copy(position = 1),
+        task(3, 0).copy(position = 0),
+        task(4, null),
+        task(5, null).copy(position = 0),
+        task(6, -1).copy(position = 5),
+      )
+    // A task that wasn't moved comes after those that were.
+    assertEquals(listOf(6L, 3L, 2L, 1L, 5L, 4L), state.openOneTime.ids())
+    assertEquals(listOf(6L, 1L, 2L, 3L), state.todayOneTime.ids())
+  }
+
+  @Test
   fun today_hasOnlyOverdueAndDueToday() {
     val state = state(task(1, null), task(2, 1), task(3, 0), task(4, -2))
     assertEquals(listOf(4L, 3L), state.todayOneTime.ids())

@@ -1,7 +1,9 @@
 package com.example.hormestaskmanager.ui.main
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -14,8 +16,10 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -53,12 +57,13 @@ class MainScreenTest {
   private val clock = Clock.systemDefaultZone()
   private lateinit var database: HormesDatabase
   private lateinit var repository: TaskRepository
+  private lateinit var viewModel: MainViewModel
 
   @Before
   fun setup() {
     database = Room.inMemoryDatabaseBuilder(rule.activity, HormesDatabase::class.java).build()
     repository = TaskRepository(database, clock)
-    val viewModel = MainViewModel(repository, clock)
+    viewModel = MainViewModel(repository, clock)
     rule.setContent { MainScreen(viewModel = viewModel) }
   }
 
@@ -389,6 +394,72 @@ class MainScreenTest {
     rule.onNodeWithText("Task 39").assertIsDisplayed()
     rule.onNodeWithText("Task 10").assertDoesNotExist()
     rule.onNodeWithText("0% done today").assertIsDisplayed()
+  }
+
+  @Test
+  fun oneTimeTasks_canBeDragged_amongThoseWithTheSameDate() {
+    val today = LocalDate.now(clock)
+    val ids = runBlocking {
+      repository.create(TaskDraft(TaskKind.ONE_TIME, "Dated", dueDate = today))
+      listOf("A", "B", "C").map { repository.create(TaskDraft(TaskKind.ONE_TIME, "Idea $it")) }
+    }
+    fun top(title: String) = rule.onNodeWithText(title).fetchSemanticsNode().positionInRoot.y
+    fun waitForOrder(vararg titles: String) =
+      rule.waitUntil(5_000) { titles.map(::top).zipWithNext().all { (a, b) -> a < b } }
+    fun drag(title: String, rows: Float) {
+      val row = top("Idea B") - top("Idea A")
+      rule.onNodeWithContentDescription("Move $title").performTouchInput {
+        down(center)
+        repeat(20) { moveBy(Offset(0f, kotlin.math.abs(row) * rows / 20)) }
+        up()
+      }
+    }
+    fun positions() = runBlocking { ids.map { repository.getTask(it)!!.task.position } }
+    rule.onNodeWithText("One-time").performClick()
+    waitForText("Idea C")
+    waitForOrder("Dated", "Idea A", "Idea B", "Idea C")
+    // It has its date to itself, so there is nowhere to move it.
+    rule.onNodeWithContentDescription("Move Dated").assertDoesNotExist()
+
+    drag("Idea A", 3f)
+    waitForOrder("Dated", "Idea B", "Idea C", "Idea A")
+    rule.waitUntil(5_000) { positions() == listOf(2, 0, 1) }
+
+    // It can't leave the tasks without a date.
+    drag("Idea A", -6f)
+    waitForOrder("Dated", "Idea A", "Idea B", "Idea C")
+    rule.waitUntil(5_000) { positions() == listOf(0, 1, 2) }
+
+    // What a screen reader uses.
+    val actions =
+      rule.onNodeWithContentDescription("Move Idea A").fetchSemanticsNode()
+        .config[SemanticsActions.CustomActions]
+    assertEquals(listOf("Move down"), actions.map { it.label })
+    rule.runOnUiThread { actions.single().action() }
+    waitForOrder("Dated", "Idea B", "Idea A", "Idea C")
+  }
+
+  @Test
+  fun oneTimeTask_heldAtTheEdge_scrollsTheList() {
+    val ids = runBlocking {
+      (10..39).map { repository.create(TaskDraft(TaskKind.ONE_TIME, "Idea $it")) }
+    }
+    rule.onNodeWithText("One-time").performClick()
+    waitForText("Idea 10")
+    val handle = rule.onNodeWithContentDescription("Move Idea 10")
+    val height = rule.onRoot().fetchSemanticsNode().size.height
+    handle.performTouchInput {
+      down(center)
+      repeat(20) { moveBy(Offset(0f, height / 20f)) }
+    }
+    rule.waitUntil(10_000) { rule.onAllNodesWithText("Idea 39").fetchSemanticsNodes().isNotEmpty() }
+    rule.waitForIdle()
+    rule.onNodeWithContentDescription("Move Idea 10").performTouchInput { up() }
+    // Waits for the reload too, which would fail if the test closed the database during it.
+    rule.waitUntil(5_000) {
+      viewModel.uiState.value?.openOneTime?.last()?.let { it.id to it.position } ==
+        ids.first() to ids.lastIndex
+    }
   }
 
   @Test

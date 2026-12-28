@@ -43,6 +43,9 @@ interface TaskDao {
 
   @Update suspend fun update(task: TaskEntity)
 
+  @Query("UPDATE tasks SET position = :position WHERE id = :id")
+  suspend fun setPosition(id: Long, position: Int)
+
   @Delete suspend fun delete(task: TaskEntity)
 
   @Insert suspend fun insert(occurrence: OccurrenceEntity)

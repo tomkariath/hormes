@@ -15,6 +15,7 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 - **Task info screen**: a tap on a repeating task shows its details, a button to mark it done today, its stats and a month calendar. An Edit button opens the editor, which is also where Delete is. One-time tasks have no history, so a tap opens the editor.
 - **Stats** (`TaskStats`): score, current and best streak, times done and times missed. A streak counts due dates in a row. A late completion keeps it, and X times a day needs the full count. An entry that is overdue but still open doesn't end it yet. Times done counts every completion.
 - **History calendar**: one month at a time, back to when the task was added. Days before that are blank unless they were filled in from the list, and can't be changed there. A long press on any later past day changes it.
+- **Own order of one-time tasks**: on the One-time page, a drag handle moves an open task among those with the same due date, or among those without one. Due dates still come first, so an overdue task can't get buried. New tasks, and tasks whose date changes, go last in their group. Today doesn't use this order.
 - **Section headings** are shaded bands, which separate the sections of a list.
 - **Progress on Today** stays visible above the list while scrolling.
 - **Sparkles** play once when marking a task done brings Today to 100%, on whichever page that happens. Not when the app is opened at 100%, not for single tasks, and not if animations are turned off on the phone.
@@ -44,7 +45,7 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 
 Not added: WorkManager, Hilt, desugaring, any networking. The pager (`HorizontalPager`) is already part of Compose foundation.
 
-## Data model (Room, schema v2, `exportSchema = true` → `app/schemas/`)
+## Data model (Room, schema v3, `exportSchema = true` → `app/schemas/`)
 
 ### `tasks`
 | column | type | notes |
@@ -56,6 +57,7 @@ Not added: WorkManager, Hilt, desugaring, any networking. The pager (`Horizontal
 | dueDate | Long? (epochDay) | ONE_TIME only |
 | completedAt / completedOn | Long? ms / Long? epochDay | ONE_TIME only |
 | reminderMinute | Int? | minute of the day, 0–1439 |
+| position | Int? | ONE_TIME only: the user's order within a due date; null = not moved |
 | **rule_type** | TEXT? enum | `DAILY`, `TIMES_PER_DAY`, `WEEKDAYS`, `EVERY_N_DAYS`, `MONTHLY`, `EVERY_N_MONTHS`, `YEARLY`; null = no repeat (ONE_TIME only) |
 | rule_interval | Int | the "X" for times per day, every X days and every X months; otherwise 1 |
 | rule_weekdays | Int | bitmask, Mon = bit 0 … Sun = bit 6 (WEEKDAYS; a once-a-week rule has one bit) |
@@ -126,8 +128,6 @@ One alarm per task, set for the next time it is due and still undone. Use `setEx
 ## Backlog (not scheduled)
 - **Repeat X times a week or month.** Like "X times a day", but counted over a week or a month, on any days (for example "Gym, 3 times a week").
   *To decide:* whether a week starts on Monday or follows the phone's setting; whether two completions on one day count as two; what the day marks show, since no single day is due; whether the task leaves Today once it is done for the day or only when the target is reached; and how a partly met target scores (suggested: as a fraction, like X times a day).
-- **Rearrange one-time tasks.** Let the user put one-time tasks in their own order, for example by dragging. Today they are sorted by due date, with undated ones last. Saving the order needs a new database column, a migration and a test.
-  *To decide:* whether the user's order replaces sorting by due date or only applies to tasks without a date or with the same date; how to drag, since a long press marks repeating tasks done (suggested: a drag handle); and whether the order also applies on Today.
 - **Today widget.** A home screen widget that shows what is on Today. It has to update when a task changes, at midnight and after a restart, also while the app is closed.
   *To decide:* whether tasks can be marked done from the widget or a tap only opens the app (widgets have no long press of their own); what it shows (suggested: the open tasks and the progress, without the day columns); which sizes; and whether to add the Jetpack Glance library, which needs approval, or use Android's built-in RemoteViews.
 - **"Someday" ideas.** Give ideas with no date and no schedule (for example "Call an old friend") a proper place. Since Good to Do items must repeat, these are now one-time tasks without a due date, mixed in at the bottom of the One-time list.

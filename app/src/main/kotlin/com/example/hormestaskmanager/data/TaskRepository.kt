@@ -98,6 +98,8 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
           dueDate = draft.dueDate,
           reminderMinute = draft.reminderMinute,
           rule = newSchedule?.toEntity(),
+          // The place was among the tasks of the old date.
+          position = row.task.position.takeIf { draft.dueDate == row.task.dueDate },
         )
       )
       if (newSchedule != null && newSchedule != oldSchedule) {
@@ -105,6 +107,13 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
         apply(id, Reconciler.replaceRule(newSchedule.rule, occurrences, today()))
       }
       reconcile(id)
+    }
+  }
+
+  /** Puts one-time tasks that share a due date, or have none, in the order of [ids]. */
+  suspend fun reorder(ids: List<Long>) {
+    database.withTransaction {
+      ids.forEachIndexed { position, id -> dao.setPosition(id, position) }
     }
   }
 

@@ -98,6 +98,22 @@ class TaskRepositoryTest {
   }
 
   @Test
+  fun reorder_isKept_untilTheDueDateChanges() = runBlocking {
+    val ids = listOf("A", "B", "C").map { repository.create(TaskDraft(TaskKind.ONE_TIME, it)) }
+    assertEquals(listOf(null, null, null), ids.map { task(it).task.position })
+    repository.reorder(listOf(ids[2], ids[0], ids[1]))
+    assertEquals(listOf(1, 2, 0), ids.map { task(it).task.position })
+
+    repository.update(ids[2], TaskDraft(TaskKind.ONE_TIME, "C2", "Notes"))
+    assertEquals(0, task(ids[2]).task.position)
+    repository.complete(ids[2])
+    repository.undoComplete(ids[2])
+    assertEquals(0, task(ids[2]).task.position)
+    repository.update(ids[2], TaskDraft(TaskKind.ONE_TIME, "C2", dueDate = day(1)))
+    assertNull(task(ids[2]).task.position)
+  }
+
+  @Test
   fun oneTimeTask_completeAndUndo_roundTrips() = runBlocking {
     val id = repository.create(TaskDraft(TaskKind.ONE_TIME, "Post"))
     val before = task(id)

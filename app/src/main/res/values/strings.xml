@@ -127,6 +127,9 @@
     <string name="previous_month">Previous month</string>
     <string name="next_month">Next month</string>
     <string name="change_day_hint">Long-press a past day to change it</string>
+    <string name="move_task">Move %1$s</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
     <string name="count_less">One less</string>
     <string name="count_more">One more</string>
 </resources>

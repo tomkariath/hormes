@@ -24,6 +24,7 @@ fun TaskEntity.toDomain() =
     completedOn = completedOn,
     reminderMinute = reminderMinute,
     schedule = rule?.toDomain(),
+    position = position,
   )
 
 fun OccurrenceEntity.toDomain() =

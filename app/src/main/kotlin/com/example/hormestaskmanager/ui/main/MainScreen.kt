@@ -206,6 +206,7 @@ fun MainScreen(
           collapsed = collapsed,
           onToggle = { collapsed = if (it in collapsed) collapsed - it else collapsed + it },
           onTaskClick = onTaskClick,
+          onReorder = viewModel::reorder,
           onAddClick = { page ->
             editing =
               when (page) {
@@ -274,6 +275,7 @@ private fun MainContent(
   collapsed: Set<Section>,
   onToggle: (Section) -> Unit,
   onTaskClick: (Long) -> Unit,
+  onReorder: (List<Long>) -> Unit,
   onAddClick: (MainPage) -> Unit,
   onSearchClick: () -> Unit,
   modifier: Modifier = Modifier,
@@ -323,7 +325,7 @@ private fun MainContent(
       if (state != null) {
         when (pages[index]) {
           MainPage.TODAY -> TodayPage(state, onDoneChange, onDayEdit, onTaskClick, collapsed, onToggle)
-          MainPage.ONE_TIME -> OneTimePage(state, onDoneChange, onTaskClick, collapsed, onToggle)
+          MainPage.ONE_TIME -> OneTimePage(state, onDoneChange, onTaskClick, onReorder, collapsed, onToggle)
           MainPage.GOOD_TO_DO -> GoodToDoPage(state, onDoneChange, onDayEdit, onTaskClick, collapsed, onToggle)
         }
       }
@@ -358,6 +360,7 @@ private fun MainScreenPreview() {
       collapsed = emptySet(),
       onToggle = {},
       onTaskClick = {},
+      onReorder = {},
       onAddClick = {},
       onSearchClick = {},
     )

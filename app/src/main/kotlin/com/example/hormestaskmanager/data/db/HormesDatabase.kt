@@ -12,7 +12,7 @@ import java.time.LocalDate
 /** Every version change needs a migration and a test in HormesDatabaseTest. */
 @Database(
   entities = [TaskEntity::class, OccurrenceEntity::class],
-  version = 2,
+  version = 3,
   exportSchema = true,
 )
 @TypeConverters(DateConverters::class)
@@ -33,6 +33,14 @@ abstract class HormesDatabase : RoomDatabase() {
             "UPDATE tasks SET kind = 'ONE_TIME', reminderMinute = NULL " +
               "WHERE kind = 'GOOD_TO_DO' AND rule_type IS NULL"
           )
+        }
+      }
+
+    /** One-time tasks can be put in the user's own order. */
+    val MIGRATION_2_3 =
+      object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("ALTER TABLE tasks ADD COLUMN position INTEGER")
         }
       }
   }

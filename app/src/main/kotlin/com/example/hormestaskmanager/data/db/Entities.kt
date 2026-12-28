@@ -23,6 +23,8 @@ data class TaskEntity(
   val completedOn: LocalDate?,
   val reminderMinute: Int?,
   @Embedded(prefix = "rule_") val rule: RepeatRuleEntity?,
+  /** See [com.example.hormestaskmanager.domain.Task.position]. */
+  val position: Int? = null,
 )
 
 enum class RuleType {

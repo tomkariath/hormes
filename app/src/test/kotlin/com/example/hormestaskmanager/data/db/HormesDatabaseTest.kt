@@ -43,7 +43,7 @@ class HormesDatabaseTest {
 
     val database =
       Room.databaseBuilder(ApplicationProvider.getApplicationContext(), HormesDatabase::class.java, DB)
-        .addMigrations(HormesDatabase.MIGRATION_1_2)
+        .addMigrations(HormesDatabase.MIGRATION_1_2, HormesDatabase.MIGRATION_2_3)
         .build()
     try {
       val run = database.taskDao().get(1)!!.toDomain()
@@ -94,6 +94,23 @@ class HormesDatabaseTest {
         ),
         rows,
       )
+    }
+  }
+
+  @Test
+  fun migration2To3_addsAnEmptyPosition_andKeepsTasks() {
+    helper.createDatabase(DB, 2).use { db ->
+      db.execSQL(
+        "INSERT INTO tasks (id, kind, title, createdAt, dueDate) VALUES " +
+          "(1, 'ONE_TIME', 'Post', 1000, 20000), (2, 'ONE_TIME', 'Call', 1000, NULL)"
+      )
+    }
+    helper.runMigrationsAndValidate(DB, 3, true, HormesDatabase.MIGRATION_2_3).use { db ->
+      val rows =
+        db.query("SELECT title, dueDate, position FROM tasks ORDER BY id").use { cursor ->
+          buildList { while (cursor.moveToNext()) add((0..2).map { cursor.getString(it) }) }
+        }
+      assertEquals(listOf(listOf("Post", "20000", null), listOf("Call", null, null)), rows)
     }
   }
 

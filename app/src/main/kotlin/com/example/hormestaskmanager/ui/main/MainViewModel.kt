@@ -184,6 +184,11 @@ class MainViewModel(private val repository: TaskRepository, private val clock: C
     }
   }
 
+  /** Stores the user's order of one-time tasks that share a due date, or have none. */
+  fun reorder(ids: List<Long>) {
+    viewModelScope.launch { repository.reorder(ids) }
+  }
+
   fun delete(id: Long) {
     viewModelScope.launch { repository.delete(id)?.let { messageChannel.send(MainMessage.Deleted(it)) } }
   }

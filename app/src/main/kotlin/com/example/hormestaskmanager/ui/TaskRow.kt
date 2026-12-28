@@ -3,6 +3,7 @@ package com.example.hormestaskmanager.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ListItem
@@ -22,7 +23,10 @@ import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.Task
 import java.time.LocalDate
 
-/** A task that doesn't repeat: a checkbox, the title, and the due date on the right. */
+/**
+ * A task that doesn't repeat: a checkbox, the title, and the due date on the right, followed by
+ * [handle] if there is one.
+ */
 @Composable
 fun SimpleTaskRow(
   task: Task,
@@ -30,6 +34,7 @@ fun SimpleTaskRow(
   onDoneChange: (Boolean) -> Unit,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
+  handle: (@Composable () -> Unit)? = null,
 ) {
   val done = task.completedAt != null
   val overdue = !done && task.dueDate != null && task.dueDate < today
@@ -54,7 +59,16 @@ fun SimpleTaskRow(
           else MaterialTheme.colorScheme.onSurface,
       )
     },
-    trailingContent = task.dueDate?.let { { DueDate(it, task.reminderMinute, today, overdue) } },
+    trailingContent =
+      if (task.dueDate == null && handle == null) null
+      else {
+        {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            if (task.dueDate != null) DueDate(task.dueDate, task.reminderMinute, today, overdue)
+            handle?.invoke()
+          }
+        }
+      },
   )
 }
 

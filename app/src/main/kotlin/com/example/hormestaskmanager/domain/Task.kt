@@ -27,6 +27,11 @@ data class Task(
   val reminderMinute: Int?,
   /** Null for one-time tasks only. */
   val schedule: Schedule?,
+  /**
+   * One-time tasks only: the place the user gave it among those with the same due date, or without
+   * one. Null if it wasn't moved, and then it comes after those that were.
+   */
+  val position: Int? = null,
 )
 
 /** A task and its occurrences, oldest first. */
