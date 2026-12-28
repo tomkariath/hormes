@@ -12,7 +12,7 @@ import java.time.LocalDate
 /** Every version change needs a migration and a test in HormesDatabaseTest. */
 @Database(
   entities = [TaskEntity::class, OccurrenceEntity::class],
-  version = 3,
+  version = 4,
   exportSchema = true,
 )
 @TypeConverters(DateConverters::class)
@@ -43,6 +43,17 @@ abstract class HormesDatabase : RoomDatabase() {
           db.execSQL("ALTER TABLE tasks ADD COLUMN position INTEGER")
         }
       }
+
+    /** For X times a week. Every existing entry keeps its values, and the new column is empty. */
+    val MIGRATION_3_4 =
+      object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("ALTER TABLE occurrences ADD COLUMN doneWeekdays INTEGER")
+        }
+      }
+
+    /** What the app needs to open a database of any earlier version. */
+    val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
   }
 }
 

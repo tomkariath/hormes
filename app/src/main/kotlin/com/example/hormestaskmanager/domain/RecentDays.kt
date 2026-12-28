@@ -40,6 +40,9 @@ object RecentDays {
    * What happened on each of [dates], none of which is after [today]. [createdOn] is when the task
    * was added. A completion counts on the day it was made, so a task due on Monday and done on
    * Wednesday is missed on Monday and done on Wednesday.
+   *
+   * No single day of a times-per-week entry is due, so its days are either done or not due, and today
+   * is pending until the full count is reached. [weekly] is whether that is the current rule.
    */
   fun cells(
     occurrences: List<Occurrence>,
@@ -47,22 +50,26 @@ object RecentDays {
     today: LocalDate,
     timesPerDay: Int = 1,
     dates: List<LocalDate> = dates(today),
+    weekly: Boolean = false,
   ): List<DayCell> {
-    val byDueDate = occurrences.associateBy { it.dueDate }
+    val (weeks, single) = occurrences.partition { it.isWeekly }
+    val byDueDate = single.associateBy { it.dueDate }
     val open = occurrences.firstOrNull { it.status == OccurrenceStatus.OPEN }
     return dates.map { date ->
       val due = byDueDate[date]
+      val inWeek = weekly || weeks.any { it.isWeekOf(date) }
       val state =
         when {
           occurrences.any { it.isDoneOn(date) } -> DayState.Done
           due != null && due.requiredCount > 1 && (due.doneCount > 0 || date == today) ->
             DayState.Partial(due.doneCount, due.requiredCount)
-          date == today && open != null && open.dueDate <= today -> DayState.Pending
+          date == today && open != null && open.isInToday(today) -> DayState.Pending
           due != null -> DayState.Missed
+          inWeek -> DayState.NotDue
           date < createdOn && date < today -> DayState.Missed
           else -> DayState.NotDue
         }
-      DayCell(date, state, due?.doneCount ?: 0, due?.requiredCount ?: timesPerDay)
+      DayCell(date, state, due?.doneCount ?: 0, due?.requiredCount ?: if (inWeek) 1 else timesPerDay)
     }
   }
 }

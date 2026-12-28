@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.DayCell
 import com.example.hormestaskmanager.domain.DayState
-import com.example.hormestaskmanager.domain.OccurrenceStatus
 import com.example.hormestaskmanager.ui.main.RoutineItem
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -78,7 +77,7 @@ fun RoutineRow(
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )
-      Overdue(item, today)
+      Detail(item, today)
       if (showNextDue && item.nextDue != null) {
         Text(
           text = stringResource(R.string.next_due, dateText(item.nextDue, today)),
@@ -118,10 +117,29 @@ private fun Modifier.scoreFill(score: Double?): Modifier {
   }
 }
 
-/** The date an overdue task was due. Nothing otherwise: how it repeats is only shown when opened. */
+/** How far this week is, for X times a week. Null for every other task. */
 @Composable
-private fun Overdue(item: RoutineItem, today: LocalDate) {
-  if (item.entry.status != OccurrenceStatus.OPEN || item.entry.dueDate >= today) return
+internal fun weekCountText(item: RoutineItem, today: LocalDate): String? {
+  val entry = item.entry
+  if (!entry.isWeekOf(today)) return null
+  return stringResource(R.string.week_count, entry.doneCount, entry.requiredCount)
+}
+
+/**
+ * The date an overdue task was due, or how far a times-per-week task is. Nothing otherwise: how it
+ * repeats is only shown when opened.
+ */
+@Composable
+private fun Detail(item: RoutineItem, today: LocalDate) {
+  val weekCount = weekCountText(item, today)
+  if (weekCount != null) {
+    Text(
+      text = weekCount,
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+  }
+  if (!item.entry.isOverdue(today)) return
   Text(
     text = stringResource(R.string.due_overdue, dateText(item.entry.dueDate, today)),
     style = MaterialTheme.typography.bodySmall,

@@ -28,11 +28,9 @@ data class RoutineItem(
   val days: List<DayCell>,
   /** When it is due again, if that is after today. */
   val nextDue: LocalDate?,
-) {
-  /** An X-times-a-day entry stays open all day, so its count decides. */
-  val done: Boolean
-    get() = entry.doneCount >= entry.requiredCount
-}
+  /** Whether nothing is left to do today, or for an entry that was due earlier. */
+  val done: Boolean,
+)
 
 /** Good to Do items. They repeat like routines but are never part of Today. */
 data class GoodToDoState(
@@ -98,7 +96,7 @@ fun mainUiState(tasks: List<TaskWithHistory>, today: LocalDate): MainUiState {
     today = today,
     progress =
       TodayProgress.of(
-        todayOneTime.map { 0.0 } + doneToday.map { 1.0 } + routines.map { it.entry.doneFraction }
+        todayOneTime.map { 0.0 } + doneToday.map { 1.0 } + routines.map { it.entry.fractionFor(today) }
       ),
     todayOneTime = todayOneTime,
     todayRoutines = todayRoutines,
@@ -118,7 +116,9 @@ private fun goodToDoState(tasks: List<TaskWithHistory>, today: LocalDate): GoodT
       .mapNotNull { task -> task.toRoutineItem(today)?.let { task to it } }
       .sortedWith(ScoreCalculator.order({ it.second.score }, { it.second.task.title }))
       .partition { (task, item) ->
-        item.done || (item.entry.dueDate > today && task.wasDoneLastTime())
+        item.done ||
+          (item.entry.dueDate > today && task.wasDoneLastTime()) ||
+          (item.entry.isWeekly && item.entry.doneCount >= item.entry.requiredCount)
       }
   // Sorting is stable, so items that are due keep their order by score.
   return GoodToDoState(
@@ -153,7 +153,9 @@ internal fun TaskWithHistory.toRoutineItem(today: LocalDate): RoutineItem? {
         createdOn = task.createdOn,
         today = today,
         timesPerDay = (rule as? RepeatRule.TimesPerDay)?.times ?: 1,
+        weekly = rule is RepeatRule.TimesPerWeek,
       ),
-    nextDue = open?.dueDate?.takeIf { it > today },
+    nextDue = open?.nextDue(today),
+    done = entry.isDoneFor(today),
   )
 }

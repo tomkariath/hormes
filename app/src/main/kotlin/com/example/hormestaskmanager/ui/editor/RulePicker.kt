@@ -32,6 +32,7 @@ private val RepeatOption.label: Int
     when (this) {
       RepeatOption.DAILY -> R.string.repeat_daily
       RepeatOption.TIMES_PER_DAY -> R.string.repeat_times_per_day
+      RepeatOption.TIMES_PER_WEEK -> R.string.repeat_times_per_week
       RepeatOption.WEEKDAYS -> R.string.repeat_weekdays
       RepeatOption.EVERY_N_DAYS -> R.string.repeat_every_n_days
       RepeatOption.MONTHLY -> R.string.repeat_monthly
@@ -57,6 +58,7 @@ fun RulePicker(form: RuleForm, onChange: (RuleForm) -> Unit, modifier: Modifier 
     when (form.option) {
       RepeatOption.DAILY -> Unit
       RepeatOption.TIMES_PER_DAY -> CountField(form, R.string.field_times_per_day, onChange)
+      RepeatOption.TIMES_PER_WEEK -> CountField(form, R.string.field_times_per_week, onChange)
       RepeatOption.EVERY_N_DAYS -> CountField(form, R.string.field_every_n_days, onChange)
       RepeatOption.WEEKDAYS -> {
         DayChips(form.weekdays) { day ->
@@ -143,7 +145,7 @@ private fun CountField(form: RuleForm, label: Int, onChange: (RuleForm) -> Unit)
     onValueChange = { onChange(form.copy(count = it)) },
     label = stringResource(label),
     maxDigits = 3,
-    isError = (form.count.toIntOrNull() ?: 0) !in 1..RuleForm.MAX_COUNT,
+    isError = (form.count.toIntOrNull() ?: 0) !in 1..form.maxCount,
   )
 }
 

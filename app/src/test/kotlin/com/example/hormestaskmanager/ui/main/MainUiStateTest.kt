@@ -78,6 +78,24 @@ class MainUiStateTest {
   }
 
   @Test
+  fun timesPerWeek_isDoneForTheDay_andStaysAwayOnceFull() {
+    // Today is a Wednesday.
+    val none = Occurrence(today.minusDays(3), requiredCount = 2, weekDays = emptySet())
+    fun gym(entry: Occurrence) =
+      mainUiState(listOf(routine(1, "Gym", entry, rule = RepeatRule.TimesPerWeek(2))), today)
+    assertEquals(1, gym(none.withDay(today.minusDays(1), true)).todayRoutines.size)
+
+    val doneToday = gym(none.withDay(today, true))
+    assertEquals(1.0, doneToday.progress!!, 0.0)
+    assertEquals(today.plusDays(1), doneToday.doneRoutines.single().nextDue)
+
+    val full = none.withDay(today.minusDays(1), true).withDay(today.minusDays(2), true)
+    assertNull(gym(full).progress)
+    val next = TaskWithHistory(routine(1, "Gym", full, rule = RepeatRule.TimesPerWeek(2)).task, listOf(full))
+    assertEquals(today.plusDays(4), next.toRoutineItem(today)!!.nextDue)
+  }
+
+  @Test
   fun otherKinds_areLeftOut() {
     val state = state(task(1, null, kind = TaskKind.GOOD_TO_DO))
     assertEquals(emptyList<Long>(), state.openOneTime.ids())

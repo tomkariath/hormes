@@ -76,4 +76,16 @@ class ScoreCalculatorTest {
     val sorted = items.sortedWith(ScoreCalculator.order({ it.second }, { it.first }))
     assertEquals(listOf("Art", "Zen", "Cook", "read", "Walk"), sorted.map { it.first })
   }
+
+  @Test
+  fun timesPerWeek_countsTheWeekOnceItIsFullOrOver() {
+    val sunday = LocalDate.parse("2027-01-03")
+    val tuesday = sunday.plusDays(2)
+    val none = Occurrence(sunday, requiredCount = 2, weekDays = emptySet())
+    val one = none.withDay(sunday, true)
+    assertNull(ScoreCalculator.score(listOf(one), tuesday))
+    assertEquals(1.0, ScoreCalculator.score(listOf(one.withDay(tuesday, true)), tuesday)!!, 0.0)
+    val closed = one.copy(status = OccurrenceStatus.CLOSED)
+    assertEquals(0.5, ScoreCalculator.score(listOf(closed), sunday.plusDays(7))!!, 0.0)
+  }
 }

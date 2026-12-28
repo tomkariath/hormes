@@ -117,8 +117,12 @@ class Reminders(
       )
     val open = item.open
     val text =
-      if (open != null && open.requiredCount > 1) {
-        context.getString(R.string.reminder_count, open.doneCount, open.requiredCount)
+      if (open != null && (open.requiredCount > 1 || open.isWeekly)) {
+        context.getString(
+          if (open.isWeekly) R.string.week_count else R.string.reminder_count,
+          open.doneCount,
+          open.requiredCount,
+        )
       } else {
         item.task.notes
       }

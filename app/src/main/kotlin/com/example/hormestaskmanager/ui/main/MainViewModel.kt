@@ -68,7 +68,7 @@ fun savedMessage(saved: TaskWithHistory, page: MainPage, today: LocalDate): Main
   val home =
     when (task.kind) {
       TaskKind.ROUTINE -> {
-        val nextDue = saved.open?.dueDate
+        val nextDue = saved.open?.nextDue(today)
         if (nextDue != null && saved.occurrences.none { it.isInToday(today) }) {
           return MainMessage.NextDue(nextDue)
         }
@@ -160,7 +160,7 @@ class MainViewModel(private val repository: TaskRepository, private val clock: C
           MainMessage.Completed(id, saved.task.title, entry.doneCount, entry.requiredCount)
         )
       } else {
-        saved.open?.let { messageChannel.send(MainMessage.NotDueYet(it.dueDate)) }
+        saved.open?.nextDue(today.value)?.let { messageChannel.send(MainMessage.NotDueYet(it)) }
       }
     }
   }

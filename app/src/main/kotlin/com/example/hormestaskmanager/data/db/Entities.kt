@@ -35,11 +35,12 @@ enum class RuleType {
   MONTHLY,
   EVERY_N_MONTHS,
   YEARLY,
+  TIMES_PER_WEEK,
 }
 
 data class RepeatRuleEntity(
   val type: RuleType,
-  /** The X in X times a day, every X days and every X months. Otherwise 1. */
+  /** The X in X times a day, X times a week, every X days and every X months. Otherwise 1. */
   val interval: Int = 1,
   /** Bitmask: Monday is bit 0, Sunday is bit 6. A WEEKDAYS rule with 0 has no fixed day. */
   val weekdays: Int = 0,
@@ -72,6 +73,8 @@ data class OccurrenceEntity(
   val requiredCount: Int,
   val completedAt: Instant?,
   val completedOn: LocalDate?,
+  /** The days done in an X-times-a-week entry, as a bitmask like the rule's. Otherwise null. */
+  val doneWeekdays: Int? = null,
 )
 
 data class TaskWithOccurrences(

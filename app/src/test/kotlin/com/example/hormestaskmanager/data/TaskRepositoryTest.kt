@@ -98,6 +98,33 @@ class TaskRepositoryTest {
   }
 
   @Test
+  fun timesPerWeek_countsADayOnce_andUndoes() = runBlocking {
+    val id = repository.create(routine(RepeatRule.TimesPerWeek(2)))
+    assertTrue(repository.complete(id))
+    assertFalse(repository.complete(id))
+    clock.date = day(1)
+    assertFalse(repository.undoComplete(id))
+    assertTrue(repository.complete(id))
+    assertEquals(listOf(day(0), day(1)), task(id).open!!.weekDates())
+    assertTrue(repository.undoComplete(id))
+    assertEquals(listOf(day(0)), task(id).open!!.weekDates())
+    clock.date = day(6)
+    repository.reconcileAll()
+    assertEquals(listOf(day(0) to OccurrenceStatus.CLOSED, day(6) to OPEN), history(id))
+  }
+
+  @Test
+  fun becomingTimesPerWeek_afterTodayWasDone_canStillBeUndone() = runBlocking {
+    val id = repository.create(routine(RepeatRule.Daily))
+    repository.complete(id)
+    repository.update(id, routine(RepeatRule.TimesPerWeek(3)))
+    assertEquals(listOf(day(0) to ON_TIME, day(1) to OPEN), history(id))
+    assertTrue(repository.undoComplete(id))
+    assertEquals(listOf(day(0) to OPEN), history(id))
+    assertTrue(task(id).open!!.isWeekly)
+  }
+
+  @Test
   fun reorder_isKept_untilTheDueDateChanges() = runBlocking {
     val ids = listOf("A", "B", "C").map { repository.create(TaskDraft(TaskKind.ONE_TIME, it)) }
     assertEquals(listOf(null, null, null), ids.map { task(it).task.position })

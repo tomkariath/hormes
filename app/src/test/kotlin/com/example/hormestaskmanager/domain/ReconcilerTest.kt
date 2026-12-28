@@ -49,6 +49,7 @@ class ReconcilerTest {
       val entry = open
       val done =
         if (rule is RepeatRule.TimesPerDay) entry.copy(doneCount = entry.doneCount + 1)
+        else if (entry.isWeekly) entry.withDay(today, true)
         else
           entry.copy(
             status = if (today <= entry.dueDate) ON_TIME else LATE,
@@ -230,6 +231,53 @@ class ReconcilerTest {
   }
 
   @Test
+  fun timesPerWeek_hasOneEntryPerWeek_fromSunday() {
+    // Day 0 is a Monday, so the first week has 6 days, and day 6 is a Sunday.
+    val task = Task(RepeatRule.TimesPerWeek(3))
+    listOf(0, 2, 2, 4).forEach { task.complete(day(it)) }
+    assertEquals(listOf(day(0), day(2), day(4)), task.open.weekDates())
+    task.complete(day(7))
+    task.reconcile(day(20))
+    assertEquals(
+      listOf(day(0) to CLOSED, day(6) to CLOSED, day(13) to MISSED, day(20) to OPEN),
+      task.summary(),
+    )
+    assertEquals(listOf(3, 1, 0, 0), task.rows.sortedBy { it.dueDate }.map { it.doneCount })
+  }
+
+  @Test
+  fun timesPerWeek_startedLateInTheWeek_asksForNoMoreDaysThanAreLeft() {
+    val task = Task(RepeatRule.TimesPerWeek(3), start = day(4))
+    task.reconcile(day(4))
+    assertEquals(2, task.open.requiredCount)
+    task.reconcile(day(6))
+    assertEquals(3, task.open.requiredCount)
+  }
+
+  @Test
+  fun changingToTimesPerWeek_andBack_keepsTheHistory() {
+    val task = Task(RepeatRule.Daily)
+    task.complete(day(0))
+    task.reconcile(day(2))
+    val daily = task.rows.filter { it.status != OPEN }
+    task.edit(RepeatRule.TimesPerWeek(3), day(2))
+    assertEquals(daily, task.rows.filter { it.status != OPEN })
+    task.complete(day(3))
+    task.edit(RepeatRule.TimesPerWeek(2), day(3))
+    assertEquals(listOf(day(3)), task.open.weekDates())
+    assertEquals(2, task.open.requiredCount)
+
+    // The week ends early, and the day that was done is not due again.
+    task.edit(RepeatRule.Daily, day(3))
+    assertEquals(daily, task.rows.filter { it.status != OPEN && !it.isWeekly })
+    val week = task.rows.single { it.isWeekly }
+    assertEquals(CLOSED, week.status)
+    assertEquals(listOf(day(3)), week.weekDates())
+    assertEquals(1.0, week.doneFraction, 0.0)
+    assertEquals(day(4), task.open.dueDate)
+  }
+
+  @Test
   fun moreThanOneOpenEntry_isRejected() {
     val rows = listOf(Occurrence(day(0), id = 1), Occurrence(day(1), id = 2))
     assertThrows(IllegalStateException::class.java) {
@@ -245,7 +293,16 @@ class ReconcilerTest {
       val task = Task(randomRule(random, today), start = today)
       repeat(40) {
         when (random.nextInt(6)) {
-          0 -> task.edit(randomRule(random, today), today)
+          0 -> {
+            task.reconcile(today)
+            val before = task.rows
+            task.edit(randomRule(random, today), today)
+            // Changing how a task repeats never changes what is already finished.
+            val finished = before.filter { it.status != OPEN }
+            assertEquals("seed $seed", finished, task.rows.filter { it in finished })
+            val weekDates = before.flatMap { it.weekDates() }
+            assertTrue("seed $seed", task.rows.flatMap { it.weekDates() }.containsAll(weekDates))
+          }
           1,
           2 -> {
             task.reconcile(today)
@@ -270,11 +327,13 @@ class ReconcilerTest {
   }
 
   private fun randomRule(random: Random, anchor: LocalDate): RepeatRule =
-    when (random.nextInt(9)) {
+    when (random.nextInt(11)) {
       0 -> RepeatRule.Daily
       1 -> RepeatRule.TimesPerDay(random.nextInt(1, 5))
       2 -> RepeatRule.Weekdays(DayOfWeek.entries.shuffled(random).take(random.nextInt(1, 8)).toSet())
       3 -> RepeatRule.Weekdays(setOf(DayOfWeek.entries.random(random)))
+      9,
+      10 -> RepeatRule.TimesPerWeek(random.nextInt(1, 8))
       8 -> RepeatRule.AfterCompletion(RepeatRule.Period.entries.random(random))
       4 -> RepeatRule.EveryNDays(random.nextInt(1, 30))
       5 -> RepeatRule.Monthly(random.nextInt(1, 32))

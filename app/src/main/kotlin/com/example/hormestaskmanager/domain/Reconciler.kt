@@ -1,6 +1,7 @@
 package com.example.hormestaskmanager.domain
 
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 /** A change to a task's stored occurrences. */
 sealed interface Change {
@@ -71,24 +72,64 @@ object Reconciler {
     today: LocalDate,
   ): List<Change> {
     val open = openEntry(occurrences)
-    val finishedDates =
-      occurrences.filter { it.status != OccurrenceStatus.OPEN }.mapTo(mutableSetOf()) { it.dueDate }
+    if (open != null && open.isWeekOf(today)) {
+      if (newRule is RepeatRule.TimesPerWeek) {
+        val target = newRule.newEntry(open.dueDate).requiredCount
+        return if (target == open.requiredCount) emptyList()
+        else listOf(Change.Update(open.copy(requiredCount = target)))
+      }
+      if (open.doneCount > 0) {
+        // The week ends early. It counts as what was done, because the rest of it never came.
+        val ended = open.copy(status = OccurrenceStatus.CLOSED, requiredCount = open.doneCount)
+        val others = occurrences.filter { it != open } + ended
+        return listOf(Change.Update(ended)) + replaceRule(newRule, others, today)
+      }
+    }
+    val finished = occurrences.filter { it.status != OccurrenceStatus.OPEN }
+    val finishedDates = finished.flatMapTo(mutableSetOf()) { it.weekDates() + it.dueDate }
 
-    val lastDone = occurrences.mapNotNull { it.completedOn }.maxOrNull()
+    val lastDone = finished.flatMap { it.weekDates() + listOfNotNull(it.completedOn) }.maxOrNull()
     val afterLastDone =
       lastDone?.takeIf { newRule.countsFromCompletion }?.let { newRule.nextDueAfter(it) }
     var due = newRule.firstDueOnOrAfter(maxOf(today, afterLastDone ?: today))
-    while (due in finishedDates) due = newRule.nextDueAfter(due)
+    while (due in finishedDates) {
+      due =
+        if (newRule.countsFromCompletion) newRule.nextDueAfter(due)
+        // A week can start on any day, so this is not always its next due date.
+        else newRule.firstDueOnOrAfter(due.plusDays(1))
+    }
 
     var entry = newRule.newEntry(due)
     if (open == null) return listOf(Change.Insert(entry))
     if (open.dueDate == due) {
       // Going from 3 to 4 times a day must not lose what was already done today.
       if (newRule is RepeatRule.TimesPerDay) entry = entry.copy(doneCount = open.doneCount)
+      if (newRule is RepeatRule.TimesPerWeek && open.doneCount > 0) entry = entry.withDay(due, true)
       entry = entry.copy(id = open.id)
       return if (entry == open) emptyList() else listOf(Change.Update(entry))
     }
     return listOf(Change.Delete(open), Change.Insert(entry))
+  }
+
+  /**
+   * Takes back a completion from [today] that was made before the task became X times a week, on the
+   * same day. The week then starts today instead of tomorrow. Empty if there is nothing to take back.
+   */
+  fun undoBeforeWeek(
+    rule: RepeatRule.TimesPerWeek,
+    occurrences: List<Occurrence>,
+    today: LocalDate,
+  ): List<Change> {
+    val open = openEntry(occurrences) ?: return emptyList()
+    val last = occurrences.lastOrNull { !it.isWeekly && it.completedOn == today }
+    if (last == null || open.dueDate <= today) return emptyList()
+    val undone =
+      if (last.dueDate == today) Change.Delete(last)
+      else
+        Change.Update(
+          last.copy(status = OccurrenceStatus.MISSED, doneCount = 0, completedOn = null)
+        )
+    return listOf(Change.Delete(open), undone, Change.Insert(rule.newEntry(today)))
   }
 
   private fun openEntry(occurrences: List<Occurrence>): Occurrence? {
@@ -114,7 +155,15 @@ object Reconciler {
   private fun RepeatRule.newEntry(due: LocalDate) =
     Occurrence(
       dueDate = due,
-      requiredCount = if (this is RepeatRule.TimesPerDay) times else 1,
+      requiredCount =
+        when (this) {
+          is RepeatRule.TimesPerDay -> times
+          // A week that starts late can't ask for more days than it has.
+          is RepeatRule.TimesPerWeek ->
+            minOf(times, ChronoUnit.DAYS.between(due, due.endOfWeek()).toInt() + 1)
+          else -> 1
+        },
+      weekDays = if (this is RepeatRule.TimesPerWeek) emptySet() else null,
     )
 
   private fun Occurrence.ended(): Occurrence =

@@ -41,6 +41,7 @@ import com.example.hormestaskmanager.ui.ruleText
 import com.example.hormestaskmanager.ui.theme.onTitleBar
 import com.example.hormestaskmanager.ui.theme.titleBar
 import com.example.hormestaskmanager.ui.timeText
+import com.example.hormestaskmanager.ui.weekCountText
 import kotlin.math.roundToInt
 
 /** The details, stats and history of a repeating task. */
@@ -115,10 +116,11 @@ private fun Details(info: TaskInfo) {
     if (task.reminderMinute != null) {
       Text(stringResource(R.string.reminder_at, timeText(task.reminderMinute)), color = variant)
     }
+    weekCountText(info.item, info.today)?.let { Text(it, color = variant) }
     val nextDue = info.item.nextDue
     if (nextDue != null) {
       Text(stringResource(R.string.next_due, dateText(nextDue, info.today)), color = variant)
-    } else if (!info.item.done && entry.dueDate < info.today) {
+    } else if (entry.isOverdue(info.today)) {
       Text(
         text = stringResource(R.string.due_overdue, dateText(entry.dueDate, info.today)),
         color = MaterialTheme.colorScheme.error,
@@ -146,12 +148,13 @@ private fun TodayButtons(info: TaskInfo, onDoneChange: (Boolean) -> Unit) {
         Text(stringResource(R.string.mark_done))
       }
     }
-    if (entry.doneCount > 0) {
+    // The other days of a week are changed in the calendar.
+    if (if (entry.isWeekly) item.done else entry.doneCount > 0) {
       OutlinedButton(onClick = { onDoneChange(false) }, modifier = Modifier.weight(1f)) {
         Text(stringResource(R.string.undo_today))
       }
     }
-    if (entry.requiredCount > 1) {
+    if (entry.requiredCount > 1 && !entry.isWeekly) {
       Text(
         text = stringResource(R.string.counter, entry.doneCount, entry.requiredCount),
         style = MaterialTheme.typography.titleMedium,

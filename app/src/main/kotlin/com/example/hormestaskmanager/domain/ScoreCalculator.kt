@@ -30,8 +30,8 @@ object ScoreCalculator {
       OccurrenceStatus.CLOSED -> doneFraction
       OccurrenceStatus.OPEN ->
         when {
-          dueDate < today -> doneFraction
-          dueDate == today && doneCount >= requiredCount -> 1.0
+          lastDay < today -> doneFraction
+          dueDate <= today && doneCount >= requiredCount -> 1.0
           else -> null
         }
     }

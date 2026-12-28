@@ -5,6 +5,7 @@ import java.time.LocalDate
 import java.time.Month
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
 
 /**
  * How a routine repeats. Pure calendar math, no Android.
@@ -44,6 +45,24 @@ sealed interface RepeatRule {
     }
 
     override fun firstDueOnOrAfter(date: LocalDate): LocalDate = date
+  }
+
+  /**
+   * Done on [times] different days of a week, whichever they are. A week runs from Sunday to
+   * Saturday and has one entry, which is due from its first day. The first week can be shorter.
+   */
+  data class TimesPerWeek(val times: Int) : RepeatRule {
+    init {
+      require(times in 1..MAX) { "times must be in 1..$MAX, was $times" }
+    }
+
+    override fun firstDueOnOrAfter(date: LocalDate): LocalDate = date
+
+    override fun nextDueAfter(date: LocalDate): LocalDate = date.endOfWeek().plusDays(1)
+
+    companion object {
+      const val MAX = 7
+    }
   }
 
   /** Due every week on each of [days], for example Mon/Wed/Fri or only Mon. */
@@ -155,6 +174,10 @@ sealed interface RepeatRule {
     }
   }
 }
+
+/** The Saturday on or after this date. */
+internal fun LocalDate.endOfWeek(): LocalDate =
+  with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY))
 
 private fun requireDayOfMonth(dayOfMonth: Int) {
   require(dayOfMonth in 1..31) { "dayOfMonth must be in 1..31, was $dayOfMonth" }

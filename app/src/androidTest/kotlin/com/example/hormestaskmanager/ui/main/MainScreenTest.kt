@@ -381,6 +381,29 @@ class MainScreenTest {
   }
 
   @Test
+  fun timesPerWeek_countsTheDaysOfThisWeek() {
+    // Weeks end on Saturday, and a new one can't ask for more days than are left.
+    val target = minOf(2, 7 - LocalDate.now(clock).dayOfWeek.value % 7)
+    waitForText("Nothing due today")
+    rule.onNodeWithContentDescription("Add task").performClick()
+    rule.onNodeWithText("Title").performTextInput("Gym")
+    rule.onNodeWithText("Every day").performClick()
+    rule.onNodeWithText("Several times a week").performClick()
+    rule.onNodeWithText("Save").performScrollTo().performClick()
+    waitForText("This week: 0 of $target")
+    rule.onNodeWithText("Gym").performTouchInput { longClick() }
+    waitForText("100% done today")
+    waitForText("Done today (1)")
+    rule.onNodeWithText("Done today (1)").performClick()
+    waitForText("This week: 1 of $target")
+    rule.onNodeWithText("Gym").performClick()
+    waitForText("2 times a week")
+    rule.onNodeWithText("Undo today").performClick()
+    waitForText("This week: 0 of $target")
+    rule.onNodeWithText("Mark done").assertIsEnabled()
+  }
+
+  @Test
   fun progress_staysVisibleWhileScrolling() {
     runBlocking {
       repeat(30) { i ->

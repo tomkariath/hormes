@@ -2,9 +2,11 @@ package com.example.hormestaskmanager.data.db
 
 import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.hormestaskmanager.domain.Occurrence
 import com.example.hormestaskmanager.domain.OccurrenceStatus
 import com.example.hormestaskmanager.domain.RepeatRule
 import com.example.hormestaskmanager.domain.Schedule
@@ -43,7 +45,7 @@ class HormesDatabaseTest {
 
     val database =
       Room.databaseBuilder(ApplicationProvider.getApplicationContext(), HormesDatabase::class.java, DB)
-        .addMigrations(HormesDatabase.MIGRATION_1_2, HormesDatabase.MIGRATION_2_3)
+        .addMigrations(*HormesDatabase.MIGRATIONS)
         .build()
     try {
       val run = database.taskDao().get(1)!!.toDomain()
@@ -115,6 +117,55 @@ class HormesDatabaseTest {
   }
 
   @Test
+  fun migration3To4_changesNoExistingValue() {
+    fun dump(db: SupportSQLiteDatabase, table: String): List<Map<String, String?>> =
+      db.query("SELECT * FROM $table ORDER BY id").use { cursor ->
+        buildList {
+          while (cursor.moveToNext()) {
+            add(cursor.columnNames.associateWith { cursor.getString(cursor.getColumnIndexOrThrow(it)) })
+          }
+        }
+      }
+    val tasks: List<Map<String, String?>>
+    val occurrences: List<Map<String, String?>>
+    helper.createDatabase(DB, 3).use { db ->
+      RuleType.entries.filter { it != RuleType.TIMES_PER_WEEK }.forEachIndexed { index, type ->
+        db.execSQL(
+          "INSERT INTO tasks (kind, title, notes, createdAt, reminderMinute, rule_type, " +
+            "rule_interval, rule_weekdays, rule_dayOfMonth, rule_month, rule_anchorDate) VALUES " +
+            "('ROUTINE', 'Task $index', 'Notes', 1000, 540, '$type', 3, 21, 5, 6, 20000)"
+        )
+      }
+      db.execSQL(
+        "INSERT INTO tasks (kind, title, createdAt, dueDate, completedAt, completedOn, position) " +
+          "VALUES ('ONE_TIME', 'Post', 1000, 20001, 2000, 20001, 4)"
+      )
+      OccurrenceStatus.entries.forEachIndexed { index, status ->
+        db.execSQL(
+          "INSERT INTO occurrences (taskId, dueDate, status, doneCount, requiredCount, " +
+            "completedAt, completedOn) VALUES (1, ${20000 + index}, '$status', 2, 3, 3000, 20002)"
+        )
+      }
+      tasks = dump(db, "tasks")
+      occurrences = dump(db, "occurrences")
+    }
+    helper.runMigrationsAndValidate(DB, 4, true, HormesDatabase.MIGRATION_3_4).use { db ->
+      assertEquals(tasks, dump(db, "tasks"))
+      assertEquals(occurrences.map { it + ("doneWeekdays" to null) }, dump(db, "occurrences"))
+    }
+  }
+
+  @Test
+  fun timesPerWeekEntry_survivesTheRoundTrip() {
+    val monday = LocalDate.parse("2027-01-04")
+    val none = Occurrence(monday, weekDays = emptySet())
+    val two = none.withDay(monday, true).withDay(monday.plusDays(4), true)
+    for (entry in listOf(none, two, Occurrence(monday))) {
+      assertEquals(entry, entry.toEntity(1).toDomain())
+    }
+  }
+
+  @Test
   fun everyRuleType_survivesTheRoundTrip() {
     val start = LocalDate.parse("2027-01-31")
     val rules =
@@ -126,6 +177,7 @@ class HormesDatabaseTest {
         RepeatRule.Monthly(31),
         RepeatRule.EveryNMonths(2, 31, start),
         RepeatRule.Yearly(Month.FEBRUARY, 29),
+        RepeatRule.TimesPerWeek(3),
       )
     val entities = rules.map { Schedule(it, start).toEntity() }
     assertEquals(RuleType.entries, entities.map { it.type })

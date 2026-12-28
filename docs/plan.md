@@ -16,6 +16,10 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 - **Stats** (`TaskStats`): score, current and best streak, times done and times missed. A streak counts due dates in a row. A late completion keeps it, and X times a day needs the full count. An entry that is overdue but still open doesn't end it yet. Times done counts every completion.
 - **History calendar**: one month at a time, back to when the task was added. Days before that are blank unless they were filled in from the list, and can't be changed there. A long press on any later past day changes it.
 - **Own order of one-time tasks**: on the One-time page, a drag handle moves an open task among those with the same due date, or among those without one. Due dates still come first, so an overdue task can't get buried. New tasks, and tasks whose date changes, go last in their group. Today doesn't use this order.
+- **X times a week** (`TimesPerWeek`): done on X different days, at most once a day. A week runs from Sunday to Saturday and has one entry, due from its first day. The task is on Today every day until the target is reached, and in "Done today" on a day it was done. More days than needed can be added from search or the calendar. The row says "This week: 1 of 3".
+  - A first week that starts late asks for no more days than it has left. A week that ends short scores as a fraction and ends the streak, which counts weeks. A week with nothing done is missed.
+  - Its days are marked done or not due, never missed. Reminders come daily until the target is reached.
+  - Changing a task to or from it keeps all finished entries. A week that is cut short this way counts as what was done.
 - **Section headings** are shaded bands, which separate the sections of a list.
 - **Progress on Today** stays visible above the list while scrolling.
 - **Sparkles** play once when marking a task done brings Today to 100%, on whichever page that happens. Not when the app is opened at 100%, not for single tasks, and not if animations are turned off on the phone.
@@ -45,7 +49,7 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 
 Not added: WorkManager, Hilt, desugaring, any networking. The pager (`HorizontalPager`) is already part of Compose foundation.
 
-## Data model (Room, schema v3, `exportSchema = true` → `app/schemas/`)
+## Data model (Room, schema v4, `exportSchema = true` → `app/schemas/`)
 
 ### `tasks`
 | column | type | notes |
@@ -58,8 +62,8 @@ Not added: WorkManager, Hilt, desugaring, any networking. The pager (`Horizontal
 | completedAt / completedOn | Long? ms / Long? epochDay | ONE_TIME only |
 | reminderMinute | Int? | minute of the day, 0–1439 |
 | position | Int? | ONE_TIME only: the user's order within a due date; null = not moved |
-| **rule_type** | TEXT? enum | `DAILY`, `TIMES_PER_DAY`, `WEEKDAYS`, `EVERY_N_DAYS`, `MONTHLY`, `EVERY_N_MONTHS`, `YEARLY`; null = no repeat (ONE_TIME only) |
-| rule_interval | Int | the "X" for times per day, every X days and every X months; otherwise 1 |
+| **rule_type** | TEXT? enum | `DAILY`, `TIMES_PER_DAY`, `WEEKDAYS`, `EVERY_N_DAYS`, `MONTHLY`, `EVERY_N_MONTHS`, `YEARLY`, `TIMES_PER_WEEK`; null = no repeat (ONE_TIME only) |
+| rule_interval | Int | the "X" for times per day, times per week, every X days and every X months; otherwise 1 |
 | rule_weekdays | Int | bitmask, Mon = bit 0 … Sun = bit 6 (WEEKDAYS; a once-a-week rule has one bit) |
 | rule_dayOfMonth | Int? | 1–31 (MONTHLY, EVERY_N_MONTHS, YEARLY) |
 | rule_month | Int? | 1–12 (YEARLY) |
@@ -77,6 +81,7 @@ The rule columns are stored through `@Embedded(prefix = "rule_") RepeatRuleEntit
 | doneCount | Int | 0/1, or the count for X times a day |
 | requiredCount | Int | 1, or a copy of X at creation (so editing X doesn't rewrite history) |
 | completedAt / completedOn | Long? | when the entry was completed |
+| doneWeekdays | Int? | X times a week only: the days done, as a bitmask like `rule_weekdays`; null for every other entry |
 
 **Invariant:** at most one `OPEN` row per task. The repository checks it, and the tests assert it.
 History, the score and the 7-day strip are all derived from this table. Nothing derived is stored.
@@ -126,12 +131,10 @@ One alarm per task, set for the next time it is due and still undone. Use `setEx
 *Accept:* `adb shell bmgr backupnow` then restore brings tasks back (manual).
 
 ## Backlog (not scheduled)
-- **Repeat X times a week or month.** Like "X times a day", but counted over a week or a month, on any days (for example "Gym, 3 times a week").
-  *To decide:* whether a week starts on Monday or follows the phone's setting; whether two completions on one day count as two; what the day marks show, since no single day is due; whether the task leaves Today once it is done for the day or only when the target is reached; and how a partly met target scores (suggested: as a fraction, like X times a day).
+- **Repeat X times a month.** Like X times a week (`TimesPerWeek`), but counted over a calendar month.
+  *To decide:* whether it shows on Today every day until the target is reached, as for a week.
 - **Today widget.** A home screen widget that shows what is on Today. It has to update when a task changes, at midnight and after a restart, also while the app is closed.
   *To decide:* whether tasks can be marked done from the widget or a tap only opens the app (widgets have no long press of their own); what it shows (suggested: the open tasks and the progress, without the day columns); which sizes; and whether to add the Jetpack Glance library, which needs approval, or use Android's built-in RemoteViews.
-- **"Someday" ideas.** Give ideas with no date and no schedule (for example "Call an old friend") a proper place. Since Good to Do items must repeat, these are now one-time tasks without a due date, mixed in at the bottom of the One-time list.
-  *To decide:* a separate "Someday" section in One-time, a list of its own, or something else; and whether an idea can be turned into a routine or a dated task later.
 
 ## Critical files
 - `app/build.gradle.kts`, `gradle/libs.versions.toml`, `app/src/main/AndroidManifest.xml`, `app/src/main/res/xml/{backup_rules,data_extraction_rules}.xml`

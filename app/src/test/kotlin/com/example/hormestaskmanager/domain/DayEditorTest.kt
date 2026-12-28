@@ -145,6 +145,28 @@ class DayEditorTest {
   }
 
   @Test
+  fun timesPerWeek_changesTheDaysOfTheWeek() {
+    val task = Task(RepeatRule.TimesPerWeek(2), today = day(8)).done(1).done(3)
+    fun first() = task.rows.minBy { it.dueDate }
+    assertEquals(CLOSED, first().status)
+    assertEquals(listOf(day(1), day(3)), first().weekDates())
+    task.notDone(1).notDone(3)
+    assertEquals(MISSED, first().status)
+    task.done(7)
+    assertEquals(listOf(day(7)), task.rows.single { it.status == OPEN }.weekDates())
+  }
+
+  @Test
+  fun timesPerWeek_takesDaysFromBeforeTheTaskWasAdded() {
+    // Added on a Wednesday. The Monday is in the same week, and day -3 is in the one before.
+    val task = Task(RepeatRule.TimesPerWeek(3), today = day(2), start = day(2)).done(0).done(-3)
+    assertEquals(listOf(day(-3)), task.rows.first { it.status == CLOSED }.weekDates())
+    assertEquals(listOf(day(0)), task.rows.single { it.status == OPEN }.weekDates())
+    task.notDone(-3).notDone(0)
+    assertEquals(1, task.rows.size)
+  }
+
+  @Test
   fun randomEdits_showOnTheirDay_andLeaveOneCurrentOpenEntry() {
     val rules =
       listOf(
@@ -157,6 +179,8 @@ class DayEditorTest {
         RepeatRule.Monthly(6),
         RepeatRule.AfterCompletion(RepeatRule.Period.WEEK),
         RepeatRule.AfterCompletion(RepeatRule.Period.MONTH),
+        RepeatRule.TimesPerWeek(1),
+        RepeatRule.TimesPerWeek(3),
       )
     repeat(1000) { seed ->
       val random = Random(seed)
@@ -168,7 +192,7 @@ class DayEditorTest {
         task.edit { if (done) markDone(it, date) else markNotDone(it, date) }
 
         val label = "seed $seed, ${task.rule}, today $today, $date done=$done: ${task.summary()}"
-        val cell = RecentDays.cells(task.rows, day0, today).single { it.date == date }
+        val cell = RecentDays.cells(task.rows, day0, today, weekly = task.rule is RepeatRule.TimesPerWeek).single { it.date == date }
         assertEquals(label, done, cell.state == DayState.Done)
         val open = task.rows.single { it.status == OPEN }
         assertTrue(label, task.rule.nextDueAfter(open.dueDate) > today)
