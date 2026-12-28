@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -44,7 +45,7 @@ internal val DAY_WIDTH = 40.dp
  * A repeating task: its name on the left and a mark for each of the last days on the right. A tap
  * opens it. A long press marks it done, adds one to today's count, or undoes it if it is done. A long
  * press on the mark of a past day, or on today's count, changes that day instead. The background is filled as far as the
- * score goes; a new task has no fill.
+ * score goes; a new task has no fill. The name of an overdue task is red.
  */
 @Composable
 fun RoutineRow(
@@ -56,10 +57,18 @@ fun RoutineRow(
   modifier: Modifier = Modifier,
   showNextDue: Boolean = false,
 ) {
+  val overdue = item.entry.isOverdue(today)
+  // For a screen reader, which can't see the fill or the color.
+  val states =
+    listOfNotNull(
+      if (overdue) stringResource(R.string.overdue) else null,
+      item.score?.let { stringResource(R.string.score, (it * 100).roundToInt()) },
+    )
   Row(
     modifier =
       modifier
         .fillMaxWidth()
+        .semantics { if (states.isNotEmpty()) stateDescription = states.joinToString() }
         .scoreFill(item.score)
         .combinedClickable(
           onLongClickLabel = stringResource(if (item.done) R.string.undo else R.string.mark_done),
@@ -74,10 +83,18 @@ fun RoutineRow(
       Text(
         text = item.task.title,
         style = MaterialTheme.typography.bodyLarge,
+        color = if (overdue) MaterialTheme.colorScheme.error else Color.Unspecified,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )
-      Detail(item, today)
+      // How it repeats is only shown when opened.
+      weekCountText(item, today)?.let {
+        Text(
+          text = it,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
       if (showNextDue && item.nextDue != null) {
         Text(
           text = stringResource(R.string.next_due, dateText(item.nextDue, today)),
@@ -102,13 +119,7 @@ fun RoutineRow(
 private fun Modifier.scoreFill(score: Double?): Modifier {
   val fraction by animateFloatAsState(score?.toFloat() ?: 0f, label = "score")
   val color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-  val described =
-    if (score == null) this
-    else {
-      val text = stringResource(R.string.score, (score * 100).roundToInt())
-      semantics { stateDescription = text }
-    }
-  return described.drawBehind {
+  return drawBehind {
     // A small gap keeps the fills of neighbouring rows apart.
     val gap = 2.dp.toPx()
     val width = size.width * fraction
@@ -123,28 +134,6 @@ internal fun weekCountText(item: RoutineItem, today: LocalDate): String? {
   val entry = item.entry
   if (!entry.isWeekOf(today)) return null
   return stringResource(R.string.week_count, entry.doneCount, entry.requiredCount)
-}
-
-/**
- * The date an overdue task was due, or how far a times-per-week task is. Nothing otherwise: how it
- * repeats is only shown when opened.
- */
-@Composable
-private fun Detail(item: RoutineItem, today: LocalDate) {
-  val weekCount = weekCountText(item, today)
-  if (weekCount != null) {
-    Text(
-      text = weekCount,
-      style = MaterialTheme.typography.bodySmall,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-  }
-  if (!item.entry.isOverdue(today)) return
-  Text(
-    text = stringResource(R.string.due_overdue, dateText(item.entry.dueDate, today)),
-    style = MaterialTheme.typography.bodySmall,
-    color = MaterialTheme.colorScheme.error,
-  )
 }
 
 /**

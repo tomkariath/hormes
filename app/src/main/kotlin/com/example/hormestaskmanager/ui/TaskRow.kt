@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.hormestaskmanager.R
@@ -25,7 +26,7 @@ import java.time.LocalDate
 
 /**
  * A task that doesn't repeat: a checkbox, the title, and the due date on the right, followed by
- * [handle] if there is one.
+ * [handle] if there is one. The title and date of an overdue task are red.
  */
 @Composable
 fun SimpleTaskRow(
@@ -38,8 +39,13 @@ fun SimpleTaskRow(
 ) {
   val done = task.completedAt != null
   val overdue = !done && task.dueDate != null && task.dueDate < today
+  // For a screen reader, which can't see the color.
+  val state = if (overdue) stringResource(R.string.overdue) else null
   ListItem(
-    modifier = modifier.clickable(onClick = onClick),
+    modifier =
+      modifier
+        .semantics { if (state != null) stateDescription = state }
+        .clickable(onClick = onClick),
     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     leadingContent = {
       Checkbox(
@@ -55,8 +61,11 @@ fun SimpleTaskRow(
         overflow = TextOverflow.Ellipsis,
         textDecoration = if (done) TextDecoration.LineThrough else null,
         color =
-          if (done) MaterialTheme.colorScheme.onSurfaceVariant
-          else MaterialTheme.colorScheme.onSurface,
+          when {
+            done -> MaterialTheme.colorScheme.onSurfaceVariant
+            overdue -> MaterialTheme.colorScheme.error
+            else -> MaterialTheme.colorScheme.onSurface
+          },
       )
     },
     trailingContent =
@@ -72,7 +81,7 @@ fun SimpleTaskRow(
   )
 }
 
-/** The due date, with "Overdue" or the reminder time below it. */
+/** The due date, with the reminder time below it unless that has passed. */
 @Composable
 private fun DueDate(
   dueDate: LocalDate,
@@ -82,12 +91,7 @@ private fun DueDate(
 ) {
   val color =
     if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-  val detail =
-    when {
-      overdue -> stringResource(R.string.overdue)
-      reminderMinute != null -> timeText(reminderMinute)
-      else -> null
-    }
+  val detail = if (overdue || reminderMinute == null) null else timeText(reminderMinute)
   Column(horizontalAlignment = Alignment.End) {
     Text(dateText(dueDate, today), style = MaterialTheme.typography.bodyMedium, color = color)
     if (detail != null) {

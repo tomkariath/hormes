@@ -431,6 +431,31 @@ class MainScreenTest {
   }
 
   @Test
+  fun overdueTasks_haveNoSubtitle_butSayItToAScreenReader() {
+    val today = LocalDate.now(clock)
+    runBlocking {
+      repository.create(TaskDraft(TaskKind.ONE_TIME, "Pay rent", dueDate = today.minusDays(2)))
+      TaskRepository(database, Clock.offset(clock, Duration.ofDays(-2)))
+        .create(
+          TaskDraft(TaskKind.ROUTINE, "Clean filter", rule = RepeatRule.EveryNDays(10)),
+          today.minusDays(2),
+        )
+    }
+    // The overdue entry already counts in the score.
+    val states = mapOf("Pay rent" to "Overdue", "Clean filter" to "Overdue, Score: 0%")
+    for ((title, state) in states) {
+      rule.waitUntilAtLeastOneExists(
+        hasText(title) and expectValue(SemanticsProperties.StateDescription, state),
+        5_000,
+      )
+    }
+    rule.onNodeWithText("Overdue", substring = true).assertDoesNotExist()
+    // The date is still there when the task is opened.
+    rule.onNodeWithText("Clean filter").performClick()
+    rule.waitUntilAtLeastOneExists(hasText("Overdue ·", substring = true), 5_000)
+  }
+
+  @Test
   fun progress_staysVisibleWhileScrolling() {
     runBlocking {
       repeat(30) { i ->
