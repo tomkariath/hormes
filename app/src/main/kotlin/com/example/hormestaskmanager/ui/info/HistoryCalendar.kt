@@ -42,6 +42,7 @@ import com.example.hormestaskmanager.ui.dateText
 import com.example.hormestaskmanager.ui.dayStateText
 import com.example.hormestaskmanager.ui.formatter
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 
@@ -50,18 +51,44 @@ private const val WEEK = 7
 /** One month of history at a time. A long press on a past day changes it. */
 @Composable
 fun HistoryCalendar(info: TaskInfo, onDayEdit: (DayCell) -> Unit, modifier: Modifier = Modifier) {
-  var month by rememberSaveable { mutableStateOf(info.lastMonth) }
-  val days = remember(info, month) { info.days(month) }
+  Column(modifier) {
+    MonthCalendar(info.firstMonth, info.lastMonth, info::days, { it.date }) {
+      Day(it, info.today, onDayEdit)
+    }
+    Text(
+      text = stringResource(R.string.change_day_hint),
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.padding(top = 8.dp),
+    )
+  }
+}
+
+/**
+ * A month of [days] in weeks, with buttons to go back to [firstMonth]. It starts at [lastMonth].
+ * [day] draws one of them and should describe its date.
+ */
+@Composable
+internal fun <T> MonthCalendar(
+  firstMonth: YearMonth,
+  lastMonth: YearMonth,
+  days: (YearMonth) -> List<T>,
+  date: (T) -> LocalDate,
+  modifier: Modifier = Modifier,
+  day: @Composable (T) -> Unit,
+) {
+  var month by rememberSaveable { mutableStateOf(lastMonth) }
+  val shown = remember(days, month) { days(month) }
   val locale = LocalConfiguration.current.locales[0]
   val firstDay = WeekFields.of(locale).firstDayOfWeek
-  // How many cells are empty before the 1st.
-  val offset = Math.floorMod(month.atDay(1).dayOfWeek.value - firstDay.value, WEEK)
+  // How many cells are empty before the first day.
+  val offset = Math.floorMod(date(shown.first()).dayOfWeek.value - firstDay.value, WEEK)
 
   Column(modifier) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       MonthButton(
         forward = false,
-        enabled = month > info.firstMonth,
+        enabled = month > firstMonth,
         onClick = { month = month.minusMonths(1) },
       )
       Text(
@@ -72,7 +99,7 @@ fun HistoryCalendar(info: TaskInfo, onDayEdit: (DayCell) -> Unit, modifier: Modi
       )
       MonthButton(
         forward = true,
-        enabled = month < info.lastMonth,
+        enabled = month < lastMonth,
         onClick = { month = month.plusMonths(1) },
       )
     }
@@ -89,21 +116,15 @@ fun HistoryCalendar(info: TaskInfo, onDayEdit: (DayCell) -> Unit, modifier: Modi
         }
       }
     }
-    val cells = List<CalendarDay?>(offset) { null } + days
+    val cells = List<T?>(offset) { null } + shown
     cells.chunked(WEEK).forEach { week ->
       Row {
         repeat(WEEK) { index ->
-          val day = week.getOrNull(index)
-          Box(Modifier.weight(1f)) { if (day != null) Day(day, info.today, onDayEdit) }
+          val item = week.getOrNull(index)
+          Box(Modifier.weight(1f)) { if (item != null) day(item) }
         }
       }
     }
-    Text(
-      text = stringResource(R.string.change_day_hint),
-      style = MaterialTheme.typography.bodySmall,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.padding(top = 8.dp),
-    )
   }
 }
 

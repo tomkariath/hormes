@@ -59,6 +59,7 @@ import com.example.hormestaskmanager.ui.search.SearchScreen
 import com.example.hormestaskmanager.ui.theme.HormesTaskManagerTheme
 import com.example.hormestaskmanager.ui.theme.onTitleBar
 import com.example.hormestaskmanager.ui.theme.titleBar
+import com.example.hormestaskmanager.ui.today.ProgressHistoryScreen
 import com.example.hormestaskmanager.ui.today.TodayPage
 import java.time.Instant
 import java.time.LocalDate
@@ -91,6 +92,7 @@ fun MainScreen(
   var editing by rememberSaveable { mutableStateOf<Long?>(null) }
   // The repeating task whose info screen is open.
   var viewing by rememberSaveable { mutableStateOf<Long?>(null) }
+  var showingProgress by rememberSaveable { mutableStateOf(false) }
   var searching by rememberSaveable { mutableStateOf(false) }
   // The past day of an X-times-a-day task whose count is being changed.
   var countEdit by remember { mutableStateOf<Pair<RoutineItem, DayCell>?>(null) }
@@ -162,6 +164,9 @@ fun MainScreen(
   val onTaskClick: (Long) -> Unit = { id ->
     if (state?.findTask(id)?.kind == TaskKind.ONE_TIME) editing = id else viewing = id
   }
+  val progressHistory = remember(state, showingProgress) {
+    if (showingProgress) state?.progressHistory() else null
+  }
   val info = remember(state, viewing) { viewing?.let { state?.findInfo(it) } }
   // Keeps the scroll position and sections of a list while a task is open.
   val screens = rememberSaveableStateHolder()
@@ -175,6 +180,12 @@ fun MainScreen(
         onDayEdit = { onDayEdit(info.item, it) },
         onEdit = { editing = info.item.task.id },
         onClose = { viewing = null },
+      )
+    } else if (progressHistory != null) {
+      ProgressHistoryScreen(
+        history = progressHistory,
+        snackbarHostState = snackbarHostState,
+        onClose = { showingProgress = false },
       )
     } else if (searching) {
       val query by viewModel.query.collectAsStateWithLifecycle()
@@ -216,6 +227,7 @@ fun MainScreen(
               }
           },
           onSearchClick = { searching = true },
+          onProgressClick = { showingProgress = true },
         )
       }
     }
@@ -278,6 +290,7 @@ private fun MainContent(
   onReorder: (List<Long>) -> Unit,
   onAddClick: (MainPage) -> Unit,
   onSearchClick: () -> Unit,
+  onProgressClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val pages = MainPage.entries
@@ -324,7 +337,16 @@ private fun MainContent(
       // Blank until the first load.
       if (state != null) {
         when (pages[index]) {
-          MainPage.TODAY -> TodayPage(state, onDoneChange, onDayEdit, onTaskClick, collapsed, onToggle)
+          MainPage.TODAY ->
+            TodayPage(
+              state,
+              onDoneChange,
+              onDayEdit,
+              onTaskClick,
+              onProgressClick,
+              collapsed,
+              onToggle,
+            )
           MainPage.ONE_TIME -> OneTimePage(state, onDoneChange, onTaskClick, onReorder, collapsed, onToggle)
           MainPage.GOOD_TO_DO -> GoodToDoPage(state, onDoneChange, onDayEdit, onTaskClick, collapsed, onToggle)
         }
@@ -363,6 +385,7 @@ private fun MainScreenPreview() {
       onReorder = {},
       onAddClick = {},
       onSearchClick = {},
+      onProgressClick = {},
     )
   }
 }

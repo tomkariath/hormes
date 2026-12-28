@@ -456,6 +456,29 @@ class MainScreenTest {
   }
 
   @Test
+  fun tappingProgress_showsItsHistory() {
+    val then = Clock.offset(clock, Duration.ofDays(-1))
+    runBlocking {
+      val past = TaskRepository(database, then)
+      val run = past.create(TaskDraft(TaskKind.ROUTINE, "Run", rule = RepeatRule.Daily))
+      past.create(TaskDraft(TaskKind.ROUTINE, "Read", rule = RepeatRule.Daily))
+      past.complete(run)
+      repository.reconcileAll()
+    }
+    waitForText("0% done today")
+    rule.onNodeWithText("0% done today").performClick()
+    waitForText("Progress history")
+    rule.onNode(hasText("Last 7 days") and hasText("50%")).assertExists()
+    rule.onNodeWithContentDescription("Today: 0%").assertExists()
+    if (LocalDate.now(clock).dayOfMonth == 1) {
+      rule.onNodeWithContentDescription("Previous month").performClick()
+    }
+    rule.onNodeWithContentDescription("Yesterday: 50%").assertExists()
+    rule.onNodeWithContentDescription("Back").performClick()
+    waitForText("0% done today")
+  }
+
+  @Test
   fun progress_staysVisibleWhileScrolling() {
     runBlocking {
       repeat(30) { i ->

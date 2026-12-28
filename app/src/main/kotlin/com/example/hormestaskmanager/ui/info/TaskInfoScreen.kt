@@ -205,7 +205,7 @@ private fun Stats(stats: TaskStats) {
 }
 
 @Composable
-private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
+internal fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
   Surface(
     modifier = modifier.semantics(mergeDescendants = true) {},
     shape = MaterialTheme.shapes.medium,

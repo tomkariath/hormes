@@ -1,5 +1,6 @@
 package com.example.hormestaskmanager.ui.today
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,6 +35,7 @@ fun TodayPage(
   onDoneChange: (Long, Boolean) -> Unit,
   onDayEdit: (RoutineItem, DayCell) -> Unit,
   onTaskClick: (Long) -> Unit,
+  onProgressClick: () -> Unit,
   collapsed: Set<Section>,
   onToggle: (Section) -> Unit,
   modifier: Modifier = Modifier,
@@ -64,7 +66,7 @@ fun TodayPage(
   }
   Column(modifier.fillMaxSize()) {
     // Above the list, so that it stays visible while scrolling.
-    ProgressHeader(state.progress)
+    ProgressHeader(state.progress, onProgressClick)
     // The bottom padding keeps the last row clear of the add button.
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
       if (state.todayOneTime.isNotEmpty()) {
@@ -119,9 +121,14 @@ fun TodayPage(
 }
 
 @Composable
-private fun ProgressHeader(progress: Double) {
+private fun ProgressHeader(progress: Double, onClick: () -> Unit) {
   Column(
-    modifier = Modifier.padding(16.dp),
+    modifier =
+      Modifier.clickable(
+          onClickLabel = stringResource(R.string.progress_history),
+          onClick = onClick,
+        )
+        .padding(16.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     Text(

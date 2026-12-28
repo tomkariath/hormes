@@ -3,6 +3,7 @@ package com.example.hormestaskmanager.ui.main
 import com.example.hormestaskmanager.domain.DayCell
 import com.example.hormestaskmanager.domain.Occurrence
 import com.example.hormestaskmanager.domain.OccurrenceStatus
+import com.example.hormestaskmanager.domain.ProgressHistory
 import com.example.hormestaskmanager.domain.RecentDays
 import com.example.hormestaskmanager.domain.RepeatRule
 import com.example.hormestaskmanager.domain.ScoreCalculator
@@ -71,6 +72,8 @@ data class MainUiState(
 
   /** Null for a one-time task, which has no info screen. */
   fun findInfo(id: Long): TaskInfo? = find(id)?.toTaskInfo(today)
+
+  fun progressHistory() = ProgressHistory(allTasks, today, ZoneId.systemDefault())
 }
 
 fun mainUiState(tasks: List<TaskWithHistory>, today: LocalDate): MainUiState {

@@ -9,16 +9,19 @@ import com.example.hormestaskmanager.domain.OccurrenceStatus.LATE
 import com.example.hormestaskmanager.domain.OccurrenceStatus.MISSED
 import com.example.hormestaskmanager.domain.OccurrenceStatus.ON_TIME
 import com.example.hormestaskmanager.domain.OccurrenceStatus.OPEN
+import com.example.hormestaskmanager.domain.ProgressHistory
 import com.example.hormestaskmanager.domain.RepeatRule
 import com.example.hormestaskmanager.domain.TaskDraft
 import com.example.hormestaskmanager.domain.TaskKind
 import com.example.hormestaskmanager.domain.TaskWithHistory
+import com.example.hormestaskmanager.ui.main.mainUiState
 import java.time.Clock
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -95,6 +98,52 @@ class TaskRepositoryTest {
     assertNull(updated.dueDate)
     assertNull(updated.reminderMinute)
     assertEquals(created.createdAt, updated.createdAt)
+  }
+
+  /** Uses the app at random for weeks, and notes what Today said at the end of each day. */
+  @Test
+  fun progressHistory_matchesWhatTodayShowedOnEachDay() = runBlocking {
+    repeat(12) { seed ->
+      val random = Random(seed)
+      repository.observeTasks().first().forEach { repository.delete(it.task.id) }
+      clock.date = day0
+      val rules =
+        listOf(
+          RepeatRule.Daily,
+          RepeatRule.TimesPerDay(1),
+          RepeatRule.TimesPerDay(3),
+          RepeatRule.TimesPerWeek(3),
+          RepeatRule.Weekdays(setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY)),
+          RepeatRule.EveryNDays(4),
+          RepeatRule.AfterCompletion(RepeatRule.Period.WEEK),
+        )
+      val shown = mutableMapOf<LocalDate, Double?>()
+      repeat(30) { n ->
+        clock.date = day(n)
+        repository.reconcileAll()
+        if (random.nextInt(3) == 0) repository.create(routine(rules.random(random)))
+        if (random.nextInt(4) == 0) {
+          val due = day(n + random.nextInt(-2, 4))
+          repository.create(TaskDraft(TaskKind.ONE_TIME, "Once", dueDate = due))
+        }
+        if (random.nextInt(6) == 0) {
+          repository.create(TaskDraft(TaskKind.GOOD_TO_DO, "Nice", rule = RepeatRule.Daily))
+        }
+        for (item in repository.observeTasks().first()) {
+          repeat(random.nextInt(3)) {
+            // A completed one-time task stays completed, and an early one isn't in Today.
+            repository.complete(item.task.id)
+          }
+        }
+        shown[day(n)] = mainUiState(repository.observeTasks().first(), day(n)).progress
+      }
+      val history = ProgressHistory(repository.observeTasks().first(), clock.date, clock.zone)
+      for ((date, progress) in shown) {
+        val label = "seed $seed, day ${day0.until(date).days}"
+        if (progress == null) assertNull(label, history.on(date))
+        else assertEquals(label, progress, history.on(date) ?: -1.0, 1e-9)
+      }
+    }
   }
 
   @Test
