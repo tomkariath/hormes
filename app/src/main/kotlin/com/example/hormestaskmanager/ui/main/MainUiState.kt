@@ -11,6 +11,8 @@ import com.example.hormestaskmanager.domain.TaskKind
 import com.example.hormestaskmanager.domain.TaskWithHistory
 import com.example.hormestaskmanager.domain.TodayProgress
 import com.example.hormestaskmanager.domain.isInToday
+import com.example.hormestaskmanager.ui.info.TaskInfo
+import com.example.hormestaskmanager.ui.info.toTaskInfo
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -60,9 +62,14 @@ data class MainUiState(
   /** All completed one-time tasks, latest first. */
   val completedOneTime: List<Task>,
   val goodToDo: GoodToDoState,
-  private val allTasks: List<Task>,
+  private val allTasks: List<TaskWithHistory>,
 ) {
-  fun findTask(id: Long): Task? = allTasks.firstOrNull { it.id == id }
+  private fun find(id: Long) = allTasks.firstOrNull { it.task.id == id }
+
+  fun findTask(id: Long): Task? = find(id)?.task
+
+  /** Null for a one-time task, which has no info screen. */
+  fun findInfo(id: Long): TaskInfo? = find(id)?.toTaskInfo(today)
 }
 
 fun mainUiState(tasks: List<TaskWithHistory>, today: LocalDate): MainUiState {
@@ -99,7 +106,7 @@ fun mainUiState(tasks: List<TaskWithHistory>, today: LocalDate): MainUiState {
     openOneTime = openSorted,
     completedOneTime = completedSorted,
     goodToDo = goodToDoState(tasks.filter { it.task.kind == TaskKind.GOOD_TO_DO }, today),
-    allTasks = tasks.map { it.task },
+    allTasks = tasks,
   )
 }
 
@@ -126,6 +133,10 @@ private fun TaskWithHistory.wasDoneLastTime(): Boolean =
     .maxByOrNull { it.dueDate }
     ?.let { it.doneCount >= it.requiredCount } ?: false
 
+/** The day the task was added. */
+internal val Task.createdOn: LocalDate
+  get() = createdAt.atZone(ZoneId.systemDefault()).toLocalDate()
+
 /** Null if the task has no schedule. */
 internal fun TaskWithHistory.toRoutineItem(today: LocalDate): RoutineItem? {
   val rule = task.schedule?.rule ?: return null
@@ -137,7 +148,7 @@ internal fun TaskWithHistory.toRoutineItem(today: LocalDate): RoutineItem? {
     days =
       RecentDays.cells(
         occurrences = occurrences,
-        createdOn = task.createdAt.atZone(ZoneId.systemDefault()).toLocalDate(),
+        createdOn = task.createdOn,
         today = today,
         timesPerDay = (rule as? RepeatRule.TimesPerDay)?.times ?: 1,
       ),

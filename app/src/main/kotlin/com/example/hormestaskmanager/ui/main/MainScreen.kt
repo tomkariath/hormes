@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -52,6 +53,7 @@ import com.example.hormestaskmanager.ui.Sparkles
 import com.example.hormestaskmanager.ui.editor.TaskEditorSheet
 import com.example.hormestaskmanager.ui.formatter
 import com.example.hormestaskmanager.ui.goodtodo.GoodToDoPage
+import com.example.hormestaskmanager.ui.info.TaskInfoScreen
 import com.example.hormestaskmanager.ui.onetime.OneTimePage
 import com.example.hormestaskmanager.ui.search.SearchScreen
 import com.example.hormestaskmanager.ui.theme.HormesTaskManagerTheme
@@ -75,6 +77,10 @@ private const val NEW_ONE_TIME = 0L
 private const val NEW_IN_TODAY = -1L
 private const val NEW_GOOD_TO_DO = -2L
 
+/** Keys for the saved state of each screen. */
+private const val LISTS = "lists"
+private const val SEARCH = "search"
+
 @Composable
 fun MainScreen(
   modifier: Modifier = Modifier,
@@ -83,6 +89,8 @@ fun MainScreen(
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   var editing by rememberSaveable { mutableStateOf<Long?>(null) }
+  // The repeating task whose info screen is open.
+  var viewing by rememberSaveable { mutableStateOf<Long?>(null) }
   var searching by rememberSaveable { mutableStateOf(false) }
   // The past day of an X-times-a-day task whose count is being changed.
   var countEdit by remember { mutableStateOf<Pair<RoutineItem, DayCell>?>(null) }
@@ -150,43 +158,65 @@ fun MainScreen(
     }
   }
 
+  // One-time tasks have no history, so they go straight to the editor.
+  val onTaskClick: (Long) -> Unit = { id ->
+    if (state?.findTask(id)?.kind == TaskKind.ONE_TIME) editing = id else viewing = id
+  }
+  val info = remember(state, viewing) { viewing?.let { state?.findInfo(it) } }
+  // Keeps the scroll position and sections of a list while a task is open.
+  val screens = rememberSaveableStateHolder()
+
   Box(modifier) {
-    if (searching) {
+    if (info != null) {
+      TaskInfoScreen(
+        info = info,
+        snackbarHostState = snackbarHostState,
+        onDoneChange = { viewModel.setDone(info.item.task.id, it) },
+        onDayEdit = { onDayEdit(info.item, it) },
+        onEdit = { editing = info.item.task.id },
+        onClose = { viewing = null },
+      )
+    } else if (searching) {
       val query by viewModel.query.collectAsStateWithLifecycle()
       val results by viewModel.searchResults.collectAsStateWithLifecycle()
-      SearchScreen(
-        query = query,
-        onQueryChange = viewModel::search,
-        results = results,
-        snackbarHostState = snackbarHostState,
-        onDoneChange = viewModel::setDone,
-        onDayEdit = onDayEdit,
-        onTaskClick = { editing = it },
-        onClose = {
-          searching = false
-          viewModel.search("")
-        },
-      )
+      screens.SaveableStateProvider(SEARCH) {
+        SearchScreen(
+          query = query,
+          onQueryChange = viewModel::search,
+          results = results,
+          snackbarHostState = snackbarHostState,
+          onDoneChange = viewModel::setDone,
+          onDayEdit = onDayEdit,
+          onTaskClick = onTaskClick,
+          onClose = {
+            searching = false
+            screens.removeState(SEARCH)
+            viewModel.search("")
+          },
+        )
+      }
     } else {
-      MainContent(
-        state = state,
-        pagerState = pagerState,
-        snackbarHostState = snackbarHostState,
-        onDoneChange = viewModel::setDone,
-        onDayEdit = onDayEdit,
-        collapsed = collapsed,
-        onToggle = { collapsed = if (it in collapsed) collapsed - it else collapsed + it },
-        onTaskClick = { editing = it },
-        onAddClick = { page ->
-          editing =
-            when (page) {
-              MainPage.TODAY -> NEW_IN_TODAY
-              MainPage.ONE_TIME -> NEW_ONE_TIME
-              MainPage.GOOD_TO_DO -> NEW_GOOD_TO_DO
-            }
-        },
-        onSearchClick = { searching = true },
-      )
+      screens.SaveableStateProvider(LISTS) {
+        MainContent(
+          state = state,
+          pagerState = pagerState,
+          snackbarHostState = snackbarHostState,
+          onDoneChange = viewModel::setDone,
+          onDayEdit = onDayEdit,
+          collapsed = collapsed,
+          onToggle = { collapsed = if (it in collapsed) collapsed - it else collapsed + it },
+          onTaskClick = onTaskClick,
+          onAddClick = { page ->
+            editing =
+              when (page) {
+                MainPage.TODAY -> NEW_IN_TODAY
+                MainPage.ONE_TIME -> NEW_ONE_TIME
+                MainPage.GOOD_TO_DO -> NEW_GOOD_TO_DO
+              }
+          },
+          onSearchClick = { searching = true },
+        )
+      }
     }
     Sparkles(viewModel.allDone, Modifier.matchParentSize())
   }
@@ -223,7 +253,10 @@ fun MainScreen(
           val page = MainPage.entries[pagerState.currentPage].takeIf { !searching }
           viewModel.save(task?.id, draft, startDate, page)
         },
-        onDelete = { viewModel.delete(editingId) },
+        onDelete = {
+          viewing = null
+          viewModel.delete(editingId)
+        },
         onDismiss = { editing = null },
       )
     }

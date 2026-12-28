@@ -132,17 +132,7 @@ private fun Overdue(item: RoutineItem, today: LocalDate) {
 /** The mark of one day. Today's belongs to the row, so only past days have their own long press. */
 @Composable
 private fun DayMark(day: DayCell, today: LocalDate, onClick: () -> Unit, onEdit: () -> Unit) {
-  val colors = MaterialTheme.colorScheme
-  val state = day.state
-  val stateText =
-    when (state) {
-      DayState.Done -> stringResource(R.string.day_done)
-      is DayState.Partial -> stringResource(R.string.day_partial, state.done, state.required)
-      DayState.Pending -> stringResource(R.string.day_pending)
-      DayState.Missed -> stringResource(R.string.day_missed)
-      DayState.NotDue -> stringResource(R.string.day_not_due)
-    }
-  val description = stringResource(R.string.day_description, dateText(day.date, today), stateText)
+  val description = stringResource(R.string.day_description, dateText(day.date, today), dayStateText(day.state))
   val edit =
     if (day.date == today) Modifier
     else
@@ -156,25 +146,42 @@ private fun DayMark(day: DayCell, today: LocalDate, onClick: () -> Unit, onEdit:
     modifier = Modifier.size(DAY_WIDTH).then(edit).semantics { contentDescription = description },
     contentAlignment = Alignment.Center,
   ) {
-    when (state) {
-      DayState.Done -> Icon(painterResource(R.drawable.ic_check), null, tint = colors.primary)
-      DayState.Missed ->
-        Icon(painterResource(R.drawable.ic_close), null, Modifier.size(20.dp), colors.error)
-      is DayState.Partial ->
-        FittingText(
-          text = stringResource(R.string.counter, state.done, state.required),
-          style = MaterialTheme.typography.labelLarge,
-          color = colors.onSurface,
-          modifier = Modifier.padding(horizontal = 4.dp).clearAndSetSemantics {},
-        )
-      DayState.Pending -> Box(Modifier.size(18.dp).border(2.dp, colors.primary, CircleShape))
-      DayState.NotDue ->
-        Text(
-          text = "·",
-          style = MaterialTheme.typography.bodyLarge,
-          color = colors.outline,
-          modifier = Modifier.clearAndSetSemantics {},
-        )
-    }
+    DayStateMark(day.state)
+  }
+}
+
+@Composable
+internal fun dayStateText(state: DayState): String =
+  when (state) {
+    DayState.Done -> stringResource(R.string.day_done)
+    is DayState.Partial -> stringResource(R.string.day_partial, state.done, state.required)
+    DayState.Pending -> stringResource(R.string.day_pending)
+    DayState.Missed -> stringResource(R.string.day_missed)
+    DayState.NotDue -> stringResource(R.string.day_not_due)
+  }
+
+/** The icon or count for [state]. Describe it with [dayStateText]. */
+@Composable
+internal fun DayStateMark(state: DayState) {
+  val colors = MaterialTheme.colorScheme
+  when (state) {
+    DayState.Done -> Icon(painterResource(R.drawable.ic_check), null, tint = colors.primary)
+    DayState.Missed ->
+      Icon(painterResource(R.drawable.ic_close), null, Modifier.size(20.dp), colors.error)
+    is DayState.Partial ->
+      FittingText(
+        text = stringResource(R.string.counter, state.done, state.required),
+        style = MaterialTheme.typography.labelLarge,
+        color = colors.onSurface,
+        modifier = Modifier.padding(horizontal = 4.dp).clearAndSetSemantics {},
+      )
+    DayState.Pending -> Box(Modifier.size(18.dp).border(2.dp, colors.primary, CircleShape))
+    DayState.NotDue ->
+      Text(
+        text = "·",
+        style = MaterialTheme.typography.bodyLarge,
+        color = colors.outline,
+        modifier = Modifier.clearAndSetSemantics {},
+      )
   }
 }

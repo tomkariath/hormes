@@ -140,7 +140,8 @@ private fun SearchBar(query: String, onQueryChange: (String) -> Unit, onClose: (
   val content = onTitleBar
   val focus = remember { FocusRequester() }
   val focusManager = LocalFocusManager.current
-  LaunchedEffect(Unit) { focus.requestFocus() }
+  // Coming back to results from a task leaves the keyboard closed.
+  LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
 
   TopAppBar(
     colors =

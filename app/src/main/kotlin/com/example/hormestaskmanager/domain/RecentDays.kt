@@ -37,18 +37,20 @@ object RecentDays {
     (0 until DAYS).map { today.minusDays(it.toLong()) }
 
   /**
-   * What happened on each of [dates]. [createdOn] is when the task was added. A completion counts on the day it was made, so
-   * a task due on Monday and done on Wednesday is missed on Monday and done on Wednesday.
+   * What happened on each of [dates], none of which is after [today]. [createdOn] is when the task
+   * was added. A completion counts on the day it was made, so a task due on Monday and done on
+   * Wednesday is missed on Monday and done on Wednesday.
    */
   fun cells(
     occurrences: List<Occurrence>,
     createdOn: LocalDate,
     today: LocalDate,
     timesPerDay: Int = 1,
+    dates: List<LocalDate> = dates(today),
   ): List<DayCell> {
     val byDueDate = occurrences.associateBy { it.dueDate }
     val open = occurrences.firstOrNull { it.status == OccurrenceStatus.OPEN }
-    return dates(today).map { date ->
+    return dates.map { date ->
       val due = byDueDate[date]
       val state =
         when {

@@ -29,6 +29,7 @@ import com.example.hormestaskmanager.domain.TaskDraft
 import com.example.hormestaskmanager.domain.TaskKind
 import java.time.Clock
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
@@ -188,6 +189,11 @@ class MainScreenTest {
     rule.waitUntilAtLeastOneExists(hasText("Not due until", substring = true), 5_000)
 
     rule.onNodeWithText("Bins").performClick()
+    // Back returns to the results.
+    rule.onNodeWithContentDescription("Back").performClick()
+    waitForText("Bins")
+    rule.onNodeWithText("Bins").performClick()
+    rule.onNodeWithText("Edit").performClick()
     rule.onNodeWithText("Delete").performScrollTo().performClick()
     waitForText("No matches for “bin”")
     rule.onNodeWithText("Undo").performClick()
@@ -214,10 +220,12 @@ class MainScreenTest {
     rule.onNodeWithText("Good to Do").performClick()
     waitForText("Stretch")
     rule.onNodeWithText("Stretch").performClick()
+    rule.onNodeWithText("Edit").performClick()
     kind("One-time").assertDoesNotExist()
     kind("Routine").performClick()
     rule.onNodeWithText("Save").performScrollTo().performClick()
     waitForText("Saved in Today")
+    rule.onNodeWithContentDescription("Back").performClick()
     rule.onNodeWithText("Today").performClick()
     waitForText("0% done today")
     rule.onNodeWithText("Stretch").assertExists()
@@ -246,7 +254,7 @@ class MainScreenTest {
 
     // A tap still opens the task.
     rule.onNodeWithContentDescription("Yesterday: missed").performClick()
-    waitForText("Edit task")
+    waitForText("Current streak")
   }
 
   @Test
@@ -329,6 +337,42 @@ class MainScreenTest {
     rule.onNodeWithText("Every day", substring = true).assertDoesNotExist()
     rule.onNodeWithText("Read").performClick()
     waitForText("Every day")
+  }
+
+  @Test
+  fun taskInfo_showsStats_andChangesDays() {
+    // Added 10 days ago, and never done.
+    val then = Clock.offset(clock, Duration.ofDays(-10))
+    runBlocking {
+      TaskRepository(database, then)
+        .create(TaskDraft(TaskKind.ROUTINE, "Run", notes = "In the park", rule = RepeatRule.Daily))
+      repository.reconcileAll()
+    }
+    fun waitForStat(label: String, value: String) =
+      rule.waitUntilAtLeastOneExists(hasText(label) and hasText(value), 5_000)
+    waitForText("Run")
+    rule.onNodeWithText("Run").performClick()
+    waitForText("In the park")
+    waitForStat("Times missed", "10")
+    waitForStat("Current streak", "0")
+
+    rule.onNodeWithText("Mark done").performClick()
+    waitForStat("Current streak", "1")
+    rule.onNodeWithText("Undo today").assertExists()
+
+    if (LocalDate.now(clock).dayOfMonth == 1) {
+      rule.onNodeWithContentDescription("Previous month").performScrollTo().performClick()
+    }
+    rule.onNodeWithContentDescription("Yesterday: missed").performScrollTo()
+      .performTouchInput { longClick() }
+    rule.waitUntilAtLeastOneExists(hasContentDescription("Yesterday: done"), 5_000)
+    waitForStat("Current streak", "2")
+    waitForStat("Times missed", "9")
+
+    rule.onNodeWithText("Undo today").performScrollTo().performClick()
+    waitForStat("Current streak", "1")
+    rule.onNodeWithContentDescription("Back").performClick()
+    waitForText("0% done today")
   }
 
   @Test

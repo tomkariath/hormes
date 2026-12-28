@@ -12,12 +12,15 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 - **Theme**: light or dark, following the phone. The title bar is black in both.
 - **Score fill**: the background of each repeating task is filled from the left as far as its score (last 7 entries). A new task has none.
 - **Under a repeating task's name** there is only "Overdue" with its date, or the next due date where that is shown. How often it repeats and its reminder time are visible when the task is opened.
+- **Task info screen**: a tap on a repeating task shows its details, a button to mark it done today, its stats and a month calendar. An Edit button opens the editor, which is also where Delete is. One-time tasks have no history, so a tap opens the editor.
+- **Stats** (`TaskStats`): score, current and best streak, times done and times missed. A streak counts due dates in a row. A late completion keeps it, and X times a day needs the full count. An entry that is overdue but still open doesn't end it yet. Times done counts every completion.
+- **History calendar**: one month at a time, back to when the task was added. Days before that are blank unless they were filled in from the list, and can't be changed there. A long press on any later past day changes it.
 - **Section headings** are shaded bands, which separate the sections of a list.
 - **Progress on Today** stays visible above the list while scrolling.
 - **Sparkles** play once when marking a task done brings Today to 100%, on whichever page that happens. Not when the app is opened at 100%, not for single tasks, and not if animations are turned off on the phone.
 - **Sections** collapse with a tap on their title, which then shows how many items are hidden. All start open except "Done today" on Today and "Completed" on One-time. The state lasts until the app is closed.
 - **Good to Do sections**: "Not completed" and "Completed". A completed item stays there until it is due again. An item that isn't due yet and wasn't done last time is listed last under "Not completed", with its next due date.
-- **Marking done**: long-press a repeating task (again to undo); a tap opens it. One-time tasks keep a checkbox, with the due date on the right.
+- **Marking done**: long-press a repeating task (again to undo); a tap opens its info screen. One-time tasks keep a checkbox, with the due date on the right.
 - **Today layout**: a one-time tasks section on top (overdue first, then by due date), then routines sorted by score. Completed items move to a "Done today" group until midnight.
 - **Raise minSdk to 26** so we can use `java.time` without desugaring.
 - **Every X days, never completed**: if the entry is still open X days after its due date, mark it missed and open a new entry due that day.
@@ -121,8 +124,6 @@ One alarm per task, set for the next time it is due and still undone. Use `setEx
 *Accept:* `adb shell bmgr backupnow` then restore brings tasks back (manual).
 
 ## Backlog (not scheduled)
-- **Task info screen with stats.** Tapping a task opens an info screen with its details and stats, instead of going straight to the editor. An Edit button there opens the editor.
-  *To decide:* which stats to show (for example score, current and best streak, times done and missed, a longer history), whether past days beyond the last 3 can be corrected there, and what one-time tasks show, since they have no history.
 - **Repeat X times a week or month.** Like "X times a day", but counted over a week or a month, on any days (for example "Gym, 3 times a week").
   *To decide:* whether a week starts on Monday or follows the phone's setting; whether two completions on one day count as two; what the day marks show, since no single day is due; whether the task leaves Today once it is done for the day or only when the target is reached; and how a partly met target scores (suggested: as a fraction, like X times a day).
 - **Rearrange one-time tasks.** Let the user put one-time tasks in their own order, for example by dragging. Today they are sorted by due date, with undated ones last. Saving the order needs a new database column, a migration and a test.

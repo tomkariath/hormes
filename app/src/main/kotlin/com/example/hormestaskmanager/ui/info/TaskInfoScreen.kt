@@ -1,0 +1,193 @@
+package com.example.hormestaskmanager.ui.info
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.example.hormestaskmanager.R
+import com.example.hormestaskmanager.domain.DayCell
+import com.example.hormestaskmanager.domain.TaskKind
+import com.example.hormestaskmanager.domain.TaskStats
+import com.example.hormestaskmanager.ui.FittingText
+import com.example.hormestaskmanager.ui.dateText
+import com.example.hormestaskmanager.ui.ruleText
+import com.example.hormestaskmanager.ui.theme.onTitleBar
+import com.example.hormestaskmanager.ui.theme.titleBar
+import com.example.hormestaskmanager.ui.timeText
+import kotlin.math.roundToInt
+
+/** The details, stats and history of a repeating task. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TaskInfoScreen(
+  info: TaskInfo,
+  snackbarHostState: SnackbarHostState,
+  onDoneChange: (Boolean) -> Unit,
+  onDayEdit: (DayCell) -> Unit,
+  onEdit: () -> Unit,
+  onClose: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  BackHandler(onBack = onClose)
+  val kind =
+    if (info.item.task.kind == TaskKind.GOOD_TO_DO) R.string.tab_good_to_do
+    else R.string.kind_routine
+  Scaffold(
+    modifier = modifier,
+    topBar = {
+      TopAppBar(
+        title = { Text(stringResource(kind)) },
+        navigationIcon = {
+          IconButton(onClick = onClose) {
+            Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
+          }
+        },
+        actions = {
+          TextButton(
+            onClick = onEdit,
+            colors = ButtonDefaults.textButtonColors(contentColor = onTitleBar),
+          ) {
+            Text(stringResource(R.string.edit))
+          }
+        },
+        colors =
+          TopAppBarDefaults.topAppBarColors(
+            containerColor = titleBar,
+            titleContentColor = onTitleBar,
+            navigationIconContentColor = onTitleBar,
+          ),
+      )
+    },
+    snackbarHost = { SnackbarHost(snackbarHostState) },
+  ) { innerPadding ->
+    Column(
+      modifier =
+        Modifier.padding(innerPadding)
+          .fillMaxSize()
+          .verticalScroll(rememberScrollState())
+          .padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+      Details(info)
+      TodayButtons(info, onDoneChange)
+      Stats(info.stats)
+      HistoryCalendar(info, onDayEdit)
+    }
+  }
+}
+
+@Composable
+private fun Details(info: TaskInfo) {
+  val task = info.item.task
+  val entry = info.item.entry
+  val variant = MaterialTheme.colorScheme.onSurfaceVariant
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(task.title, style = MaterialTheme.typography.headlineSmall)
+    if (task.notes != null) Text(task.notes, style = MaterialTheme.typography.bodyLarge)
+    Text(ruleText(info.rule), color = variant)
+    if (task.reminderMinute != null) {
+      Text(stringResource(R.string.reminder_at, timeText(task.reminderMinute)), color = variant)
+    }
+    val nextDue = info.item.nextDue
+    if (nextDue != null) {
+      Text(stringResource(R.string.next_due, dateText(nextDue, info.today)), color = variant)
+    } else if (!info.item.done && entry.dueDate < info.today) {
+      Text(
+        text = stringResource(R.string.due_overdue, dateText(entry.dueDate, info.today)),
+        color = MaterialTheme.colorScheme.error,
+      )
+    }
+    Text(stringResource(R.string.added_on, dateText(info.createdOn, info.today)), color = variant)
+  }
+}
+
+/** Marks the task done today, or takes that back. An X-times-a-day task can need both buttons. */
+@Composable
+private fun TodayButtons(info: TaskInfo, onDoneChange: (Boolean) -> Unit) {
+  val item = info.item
+  val entry = item.entry
+  Row(
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    if (!item.done) {
+      Button(
+        onClick = { onDoneChange(true) },
+        enabled = entry.dueDate <= info.today,
+        modifier = Modifier.weight(1f),
+      ) {
+        Text(stringResource(R.string.mark_done))
+      }
+    }
+    if (entry.doneCount > 0) {
+      OutlinedButton(onClick = { onDoneChange(false) }, modifier = Modifier.weight(1f)) {
+        Text(stringResource(R.string.undo_today))
+      }
+    }
+    if (entry.requiredCount > 1) {
+      Text(
+        text = stringResource(R.string.counter, entry.doneCount, entry.requiredCount),
+        style = MaterialTheme.typography.titleMedium,
+      )
+    }
+  }
+}
+
+@Composable
+private fun Stats(stats: TaskStats) {
+  val score =
+    stats.score?.let { stringResource(R.string.percent, (it * 100).roundToInt()) }
+      ?: stringResource(R.string.score_new)
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Stat(stringResource(R.string.stat_score), score, Modifier.weight(1f))
+      Stat(stringResource(R.string.stat_done), "${stats.timesDone}", Modifier.weight(1f))
+      Stat(stringResource(R.string.stat_missed), "${stats.timesMissed}", Modifier.weight(1f))
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Stat(stringResource(R.string.stat_streak), "${stats.currentStreak}", Modifier.weight(1f))
+      Stat(stringResource(R.string.stat_best_streak), "${stats.bestStreak}", Modifier.weight(1f))
+    }
+  }
+}
+
+@Composable
+private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
+  Surface(
+    modifier = modifier.semantics(mergeDescendants = true) {},
+    shape = MaterialTheme.shapes.medium,
+    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+  ) {
+    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+      Text(value, style = MaterialTheme.typography.headlineSmall)
+      FittingText(label, style = MaterialTheme.typography.bodySmall)
+    }
+  }
+}
