@@ -14,11 +14,14 @@ object TodayProgress {
 
 /**
  * Whether the entry belongs in Today: due or overdue, or completed today. An X-times-a-week
- * or X-times-a-month entry stays away once it has its full count, except on a day it was done.
+ * or X-times-a-month entry stays away once it has its full count and on a skipped day, except on a day
+ * it was done.
  */
 fun Occurrence.isInToday(today: LocalDate): Boolean =
   when {
     status != OccurrenceStatus.OPEN -> completedOn == today
-    hasSpan -> dueDate <= today && (doneCount < requiredCount || isDoneOn(today))
+    hasSpan -> 
+      dueDate <= today &&
+        (isDoneOn(today) || (doneCount < requiredCount && today !in skippedOn))
     else -> dueDate <= today
   }

@@ -181,6 +181,52 @@ class HormesDatabaseTest {
   }
 
   @Test
+  fun migration5To6_changesNoExistingValue_andAddsEmptySkips() {
+    val tasks: List<Map<String, String?>>
+    val occurrences: List<Map<String, String?>>
+    helper.createDatabase(DB, 5).use { db ->
+      db.execSQL(
+        "INSERT INTO tasks (id, kind, title, createdAt, rule_type, rule_interval, rule_weekdays, " +
+          "rule_anchorDate) VALUES (1, 'ROUTINE', 'Gym', 1000, 'TIMES_PER_MONTH', 3, 0, 20000)"
+      )
+      db.execSQL(
+        "INSERT INTO occurrences (taskId, dueDate, status, doneCount, requiredCount, completedAt, " +
+          "completedOn, doneMonthDays) VALUES (1, 20000, 'ON_TIME', 1, 1, 3000, 20000, NULL), " +
+          "(1, 20001, 'OPEN', 2, 3, NULL, NULL, 10)"
+      )
+      tasks = dump(db, "tasks")
+      occurrences = dump(db, "occurrences")
+    }
+    helper.runMigrationsAndValidate(DB, 6, true, HormesDatabase.MIGRATION_5_6).use { db ->
+      assertEquals(tasks, dump(db, "tasks"))
+      assertEquals(occurrences, dump(db, "occurrences"))
+      assertEquals(emptyList<Map<String, String?>>(), dump(db, "skips"))
+    }
+  }
+
+  @Test
+  fun migration6To7_changesNoExistingValue_andAddsEmptySettings() {
+    val tables = listOf("tasks", "occurrences", "skips")
+    val before: List<List<Map<String, String?>>>
+    helper.createDatabase(DB, 6).use { db ->
+      db.execSQL(
+        "INSERT INTO tasks (id, kind, title, createdAt, rule_type, rule_interval, rule_weekdays, " +
+          "rule_anchorDate) VALUES (1, 'ROUTINE', 'Gym', 1000, 'DAILY', 1, 0, 20000)"
+      )
+      db.execSQL(
+        "INSERT INTO occurrences (taskId, dueDate, status, doneCount, requiredCount) VALUES " +
+          "(1, 20000, 'SKIPPED', 0, 1), (1, 20001, 'OPEN', 0, 1)"
+      )
+      db.execSQL("INSERT INTO skips (taskId, firstDay, lastDay) VALUES (1, 20000, 20000)")
+      before = tables.map { dump(db, it) }
+    }
+    helper.runMigrationsAndValidate(DB, 7, true, HormesDatabase.MIGRATION_6_7).use { db ->
+      assertEquals(before, tables.map { dump(db, it) })
+      assertEquals(emptyList<Map<String, String?>>(), dump(db, "settings"))
+    }
+  }
+
+  @Test
   fun timesPerMonthEntry_survivesTheRoundTrip() {
     val first = LocalDate.parse("2027-01-01")
     val none = Occurrence(first, span = Span.MONTH)

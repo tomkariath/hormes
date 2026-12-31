@@ -28,6 +28,7 @@ object ScoreCalculator {
       OccurrenceStatus.LATE -> 0.5
       OccurrenceStatus.MISSED -> 0.0
       OccurrenceStatus.CLOSED -> doneFraction
+      OccurrenceStatus.SKIPPED -> null
       OccurrenceStatus.OPEN ->
         when {
           lastDay < today -> doneFraction

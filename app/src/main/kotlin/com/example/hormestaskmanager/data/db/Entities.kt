@@ -80,8 +80,34 @@ data class OccurrenceEntity(
   val doneMonthDays: Int? = null,
 )
 
+/** See [com.example.hormestaskmanager.domain.Skip]. */
+@Entity(
+  tableName = "skips",
+  foreignKeys =
+    [
+      ForeignKey(
+        entity = TaskEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["taskId"],
+        onDelete = ForeignKey.CASCADE,
+      )
+    ],
+  indices = [Index("taskId")],
+)
+data class SkipEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  val taskId: Long,
+  val firstDay: LocalDate,
+  val lastDay: LocalDate,
+)
+
+/** The app's settings, in one row. Without the row, every setting has its default. */
+@Entity(tableName = "settings")
+data class SettingsEntity(@PrimaryKey val id: Int = 1, val appLock: Boolean)
+
 data class TaskWithOccurrences(
   @Embedded val task: TaskEntity,
   @Relation(parentColumn = "id", entityColumn = "taskId")
   val occurrences: List<OccurrenceEntity>,
+  @Relation(parentColumn = "id", entityColumn = "taskId") val skips: List<SkipEntity>,
 )

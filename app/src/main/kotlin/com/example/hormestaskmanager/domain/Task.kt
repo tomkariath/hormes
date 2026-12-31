@@ -35,9 +35,21 @@ data class Task(
 )
 
 /** A task and its occurrences, oldest first. */
-data class TaskWithHistory(val task: Task, val occurrences: List<Occurrence>) {
+data class TaskWithHistory(
+  val task: Task,
+  val occurrences: List<Occurrence>,
+  val skips: List<Skip> = emptyList(),
+) {
   val open: Occurrence?
     get() = occurrences.firstOrNull { it.status == OccurrenceStatus.OPEN }
+
+  fun isSkippedOn(date: LocalDate): Boolean = skips.any { date in it }
+
+  /** When a repeating task asks for something again, or null if that is today or earlier. */
+  fun nextDue(today: LocalDate): LocalDate? {
+    val from = (open ?: return null).nextDue(today) ?: today
+    return generateSequence(from) { it.plusDays(1) }.first { !isSkippedOn(it) }.takeIf { it > today }
+  }
 }
 
 /** What the user can enter for a task. Throws [IllegalArgumentException] if it isn't valid. */

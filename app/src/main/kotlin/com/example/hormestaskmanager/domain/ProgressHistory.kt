@@ -67,11 +67,25 @@ private fun TaskWithHistory.fractionOn(date: LocalDate): Double? {
       else -> 0.0
     }
   }
+  if (isSkippedOn(date)) {
+    // It wasn't in Today, unless it was done anyway or the day was corrected later.
+    if (occurrences.any { it.isDoneOn(date) }) return 1.0
+    return occurrences
+      .firstOrNull { it.dueDate == date && it.status == OccurrenceStatus.CLOSED && !it.hasSpan }
+      ?.doneFraction
+  }
   // Like on Today, the latest entry decides if there are two.
   return occurrences.indices.reversed().firstNotNullOfOrNull { index ->
     // An entry that isn't done stays until the next one is due.
     val replacedOn = occurrences.getOrNull(index + 1)?.dueDate
-    occurrences[index].fractionOn(date, isCurrent = replacedOn == null || date < replacedOn)
+    val entry = occurrences[index]
+    // A skipped entry was in Today only until the day it was skipped.
+    val skippedOn =
+      if (entry.status == OccurrenceStatus.SKIPPED) {
+        skips.filter { it.lastDay >= entry.dueDate }.minOfOrNull { it.firstDay }
+      } else null
+    val left = skippedOn != null && date >= skippedOn
+    entry.fractionOn(date, isCurrent = !left && (replacedOn == null || date < replacedOn))
   }
 }
 

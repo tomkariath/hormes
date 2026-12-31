@@ -26,6 +26,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import com.example.hormestaskmanager.data.Backups
 import com.example.hormestaskmanager.data.TaskRepository
@@ -106,6 +110,59 @@ class MainScreenTest {
     } finally {
       file.delete()
     }
+  }
+
+  @Test
+  fun slidingRight_skipsATask_andCanBeUndone() {
+    runBlocking {
+      repository.create(TaskDraft(TaskKind.ONE_TIME, "Pay rent", dueDate = LocalDate.now(clock)))
+      repository.create(TaskDraft(TaskKind.ROUTINE, "Run", rule = RepeatRule.Daily))
+    }
+    waitForText("Pay rent")
+    waitForText("Run")
+    for (name in listOf("Pay rent", "Run")) {
+      rule.onNodeWithText(name).performTouchInput { swipeRight() }
+      waitForText("Won’t do “$name”")
+      rule.onNodeWithText("Back on Tomorrow").assertExists()
+      rule.onNodeWithContentDescription("One day more").performClick()
+      rule.onNodeWithText("For 2 days").assertExists()
+      rule.onNodeWithText("Won’t do").performClick()
+      rule.waitUntilAtLeastOneExists(hasText("$name: won’t do.", substring = true), 5_000)
+      rule.waitUntilDoesNotExist(hasText(name), 5_000)
+      rule.onNodeWithText("Undo").performClick()
+      waitForText(name)
+    }
+  }
+
+  @Test
+  fun slidingLeftOnARow_turnsThePage_andAShortSlideDoesNothing() {
+    runBlocking { repository.create(TaskDraft(TaskKind.ROUTINE, "Run", rule = RepeatRule.Daily)) }
+    waitForText("Run")
+    rule.onNodeWithText("Run").performTouchInput {
+      swipe(center, center + Offset(60.dp.toPx(), 0f), durationMillis = 300)
+    }
+    rule.waitForIdle()
+    rule.onNodeWithText("Won’t do “Run”").assertDoesNotExist()
+    rule.onNodeWithText("Run").performTouchInput { swipeLeft() }
+    waitForText("No one-time tasks yet")
+    rule.onNodeWithText("No one-time tasks yet").assertIsDisplayed()
+  }
+
+  @Test
+  fun skippedRoutine_canBeBroughtBack() {
+    runBlocking {
+      val id = repository.create(TaskDraft(TaskKind.ROUTINE, "Run", rule = RepeatRule.Daily))
+      repository.skip(id, 5)
+    }
+    waitForText("Nothing due today")
+    rule.onNodeWithContentDescription("Search").performClick()
+    rule.onNode(hasSetTextAction()).performTextInput("run")
+    waitForText("Run")
+    rule.onNodeWithText("Run").performClick()
+    waitForText("Bring back today")
+    rule.onNodeWithText("Bring back today").performClick()
+    rule.waitUntilDoesNotExist(hasText("Bring back today"), 5_000)
+    rule.onNodeWithText("Mark done").assertIsEnabled()
   }
 
   @Test

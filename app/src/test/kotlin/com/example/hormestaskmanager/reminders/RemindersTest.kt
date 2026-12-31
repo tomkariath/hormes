@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.hormestaskmanager.data.SettingsRepository
 import com.example.hormestaskmanager.data.TaskRepository
 import com.example.hormestaskmanager.data.db.HormesDatabase
 import com.example.hormestaskmanager.domain.RepeatRule
@@ -46,6 +47,7 @@ class RemindersTest {
   private val notificationManager = app.getSystemService(NotificationManager::class.java)
   private lateinit var database: HormesDatabase
   private lateinit var repository: TaskRepository
+  private lateinit var settings: SettingsRepository
   private lateinit var reminders: Reminders
 
   @Before
@@ -53,7 +55,8 @@ class RemindersTest {
     ShadowAlarmManager.setCanScheduleExactAlarms(true)
     database = Room.inMemoryDatabaseBuilder(app, HormesDatabase::class.java).build()
     repository = TaskRepository(database, clock)
-    reminders = Reminders(app, repository, clock)
+    settings = SettingsRepository(database)
+    reminders = Reminders(app, repository, settings, clock)
   }
 
   @After fun tearDown() = database.close()
@@ -83,6 +86,23 @@ class RemindersTest {
     reminders.onAlarm(id)
     assertEquals(listOf<String?>("Stretch"), shownTitles())
     assertEquals(listOf(nine.plusDays(1)), alarmTimes())
+  }
+
+  @Test
+  fun withAppLock_theLockScreenVersionHasNoTaskName() = runBlocking {
+    val id = create()
+    clock.now = nine
+    reminders.onAlarm(id)
+    assertEquals(null, notificationManager.activeNotifications.single().notification.publicVersion)
+
+    settings.setAppLock(true)
+    reminders.onAlarm(id)
+    val shown = notificationManager.activeNotifications.single().notification
+    assertEquals(Notification.VISIBILITY_PRIVATE, shown.visibility)
+    val hidden = shown.publicVersion.extras
+    assertEquals("Task reminder", hidden.getString(Notification.EXTRA_TITLE))
+    assertEquals(null, hidden.getString(Notification.EXTRA_TEXT))
+    assertEquals(listOf<String?>("Stretch"), shownTitles())
   }
 
   @Test

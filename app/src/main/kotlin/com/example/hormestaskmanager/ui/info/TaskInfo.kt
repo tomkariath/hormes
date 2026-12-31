@@ -20,6 +20,8 @@ data class TaskInfo(
   val stats: TaskStats,
   val createdOn: LocalDate,
   val today: LocalDate,
+  /** The last day on which the user won't do it, or null if it isn't skipped today. */
+  val skippedThrough: LocalDate?,
   private val occurrences: List<Occurrence>,
 ) {
   /** The first month with anything to show. A day before the task was added can have been filled in. */
@@ -63,6 +65,7 @@ fun TaskWithHistory.toTaskInfo(today: LocalDate): TaskInfo? {
     stats = TaskStats.of(occurrences, today),
     createdOn = task.createdOn,
     today = today,
+    skippedThrough = skips.filter { today in it }.maxOfOrNull { it.lastDay },
     occurrences = occurrences,
   )
 }

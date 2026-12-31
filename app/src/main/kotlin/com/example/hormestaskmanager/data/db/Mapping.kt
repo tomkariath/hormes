@@ -3,16 +3,24 @@ package com.example.hormestaskmanager.data.db
 import com.example.hormestaskmanager.domain.Occurrence
 import com.example.hormestaskmanager.domain.RepeatRule
 import com.example.hormestaskmanager.domain.Schedule
+import com.example.hormestaskmanager.domain.Skip
 import com.example.hormestaskmanager.domain.Span
 import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.domain.TaskWithHistory
+import com.example.hormestaskmanager.domain.withSkips
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.Month
 
-fun TaskWithOccurrences.toDomain() =
-  TaskWithHistory(task.toDomain(), occurrences.map { it.toDomain() }.sortedBy { it.dueDate })
+fun TaskWithOccurrences.toDomain(): TaskWithHistory {
+  val skips = skips.map { Skip(it.firstDay, it.lastDay) }.sortedBy { it.firstDay }
+  return TaskWithHistory(
+    task = task.toDomain(),
+    occurrences = occurrences.map { it.toDomain().withSkips(skips) }.sortedBy { it.dueDate },
+    skips = skips,
+  )
+}
 
 fun TaskEntity.toDomain() =
   Task(

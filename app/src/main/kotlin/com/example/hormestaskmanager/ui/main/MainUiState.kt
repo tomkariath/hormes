@@ -5,6 +5,7 @@ import com.example.hormestaskmanager.domain.Occurrence
 import com.example.hormestaskmanager.domain.OccurrenceStatus
 import com.example.hormestaskmanager.domain.ProgressHistory
 import com.example.hormestaskmanager.domain.RecentDays
+import com.example.hormestaskmanager.domain.Reconciler
 import com.example.hormestaskmanager.domain.RepeatRule
 import com.example.hormestaskmanager.domain.ScoreCalculator
 import com.example.hormestaskmanager.domain.Task
@@ -73,6 +74,12 @@ data class MainUiState(
   /** Null for a one-time task, which has no info screen. */
   fun findInfo(id: Long): TaskInfo? = find(id)?.toTaskInfo(today)
 
+  /** When a task in Today is due again if it is skipped for [days] days from today. */
+  fun dueAfterSkip(id: Long, days: Int): LocalDate? =
+    find(id)?.let {
+      Reconciler.dueAfterSkip(it.task.schedule?.rule, it.open, today.plusDays(days - 1L))
+    }
+
   fun progressHistory() = ProgressHistory(allTasks, today, ZoneId.systemDefault())
 }
 
@@ -131,10 +138,10 @@ private fun goodToDoState(tasks: List<TaskWithHistory>, today: LocalDate): GoodT
   )
 }
 
-/** Whether the latest finished entry was done. False for a task without one. */
+/** Whether the latest finished entry was done, leaving out skipped ones. False for a task without one. */
 private fun TaskWithHistory.wasDoneLastTime(): Boolean =
   occurrences
-    .filter { it.status != OccurrenceStatus.OPEN }
+    .filter { it.status != OccurrenceStatus.OPEN && it.status != OccurrenceStatus.SKIPPED }
     .maxByOrNull { it.dueDate }
     ?.let { it.doneCount >= it.requiredCount } ?: false
 
@@ -158,7 +165,7 @@ internal fun TaskWithHistory.toRoutineItem(today: LocalDate): RoutineItem? {
         timesPerDay = (rule as? RepeatRule.TimesPerDay)?.times ?: 1,
         anyDay = rule is RepeatRule.TimesPerSpan,
       ),
-    nextDue = open?.nextDue(today),
+    nextDue = nextDue(today),
     done = entry.isDoneFor(today),
   )
 }

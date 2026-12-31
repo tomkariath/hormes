@@ -152,9 +152,35 @@
     <string name="count_less">One less</string>
     <string name="count_more">One more</string>
 
+    <string name="skip">Won’t do</string>
+    <string name="skip_title">Won’t do “%1$s”</string>
+    <plurals name="skip_days">
+        <item quantity="one">For %1$d day</item>
+        <item quantity="other">For %1$d days</item>
+    </plurals>
+    <string name="skip_back_on">Back on %1$s</string>
+    <string name="skip_fewer">One day less</string>
+    <string name="skip_more">One day more</string>
+    <string name="task_skipped">%1$s: won’t do. Back on %2$s</string>
+    <string name="skipped_through">Won’t do, last day: %1$s</string>
+    <string name="bring_back">Bring back today</string>
+    <string name="day_skipped">won’t do</string>
+
     <string name="more_options">More options</string>
     <string name="back_up_now">Back up now</string>
     <string name="restore_backup">Restore backup</string>
+    <string name="app_lock">App lock</string>
+    <string name="app_lock_title">Turn on app lock?</string>
+    <string name="app_lock_text">Hormes will ask for your phone’s fingerprint, face, PIN, pattern or password when you open it, and after you’ve been away for 5 minutes.\n\nReminders hide task names on the lock screen only if your phone is set to hide sensitive notifications there. Backup files aren’t locked.</string>
+    <string name="turn_on">Turn on</string>
+    <string name="app_lock_needs_lock_title">Your phone has no lock</string>
+    <string name="app_lock_needs_lock">Set up a PIN, pattern or password in your phone’s settings first.</string>
+    <string name="app_lock_off_title">App lock is off</string>
+    <string name="app_lock_off">Your phone no longer has a PIN, pattern or password, so the app lock was turned off.</string>
+    <string name="app_locked">Hormes is locked</string>
+    <string name="unlock">Unlock</string>
+    <string name="unlock_title">Unlock Hormes</string>
+    <string name="reminder_hidden">Task reminder</string>
     <plurals name="backed_up">
         <item quantity="one">Backed up %1$d task</item>
         <item quantity="other">Backed up %1$d tasks</item>

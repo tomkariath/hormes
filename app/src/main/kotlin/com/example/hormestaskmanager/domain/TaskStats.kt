@@ -19,7 +19,7 @@ data class TaskStats(
     /**
      * A streak counts due dates, so it works for every repeat rule. Doing a task late keeps it, but
      * an X-times-a-day entry needs its full count. An entry that can still be done, even if it is
-     * overdue, neither adds to a streak nor ends it.
+     * overdue, neither adds to a streak nor ends it. Nor does a skipped one.
      */
     fun of(occurrences: List<Occurrence>, today: LocalDate): TaskStats {
       var current = 0
@@ -27,7 +27,8 @@ data class TaskStats(
       for (entry in occurrences.sortedBy { it.dueDate }) {
         when {
           entry.doneCount >= entry.requiredCount -> current++
-          entry.status != OccurrenceStatus.OPEN -> current = 0
+          entry.status != OccurrenceStatus.OPEN && entry.status != OccurrenceStatus.SKIPPED ->
+            current = 0
         }
         best = maxOf(best, current)
       }

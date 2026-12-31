@@ -9,10 +9,12 @@ import com.example.hormestaskmanager.domain.OccurrenceStatus.LATE
 import com.example.hormestaskmanager.domain.OccurrenceStatus.MISSED
 import com.example.hormestaskmanager.domain.OccurrenceStatus.ON_TIME
 import com.example.hormestaskmanager.domain.OccurrenceStatus.OPEN
+import com.example.hormestaskmanager.domain.OccurrenceStatus.SKIPPED
 import com.example.hormestaskmanager.domain.ProgressHistory
 import com.example.hormestaskmanager.domain.RepeatRule
 import com.example.hormestaskmanager.domain.TaskDraft
 import com.example.hormestaskmanager.domain.TaskKind
+import com.example.hormestaskmanager.domain.TaskStats
 import com.example.hormestaskmanager.domain.TaskWithHistory
 import com.example.hormestaskmanager.ui.main.mainUiState
 import java.time.Clock
@@ -113,6 +115,7 @@ class TaskRepositoryTest {
           RepeatRule.TimesPerDay(1),
           RepeatRule.TimesPerDay(3),
           RepeatRule.TimesPerWeek(3),
+          RepeatRule.TimesPerMonth(20),
           RepeatRule.Weekdays(setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY)),
           RepeatRule.EveryNDays(4),
           RepeatRule.AfterCompletion(RepeatRule.Period.WEEK),
@@ -134,6 +137,10 @@ class TaskRepositoryTest {
             // A completed one-time task stays completed, and an early one isn't in Today.
             repository.complete(item.task.id)
           }
+          // Skipping a one-time task changes its due date, and with it the past.
+          if (item.task.kind == TaskKind.ROUTINE && random.nextInt(8) == 0) {
+            repository.skip(item.task.id, random.nextInt(1, 10))
+          }
         }
         shown[day(n)] = mainUiState(repository.observeTasks().first(), day(n)).progress
       }
@@ -144,6 +151,133 @@ class TaskRepositoryTest {
         else assertEquals(label, progress, history.on(date) ?: -1.0, 1e-9)
       }
     }
+  }
+
+  @Test
+  fun skip_daily_leavesOutThoseDays_andComesBack() = runBlocking {
+    val id = repository.create(routine(RepeatRule.Daily))
+    repository.complete(id)
+    clock.date = day(1)
+    val before = task(id)
+    val skipped = repository.skip(id, 2)!!
+    val after = listOf(day(0) to ON_TIME, day(1) to SKIPPED, day(2) to SKIPPED, day(3) to OPEN)
+    assertEquals(after, history(id))
+    assertNull(mainUiState(listOf(task(id)), day(1)).progress)
+    assertEquals(day(3), task(id).nextDue(day(1)))
+    // Not in Today any more, so there is nothing to skip or complete.
+    assertNull(repository.skip(id, 1))
+    assertFalse(repository.complete(id))
+
+    repository.restore(skipped)
+    assertEquals(before.occurrences, task(id).occurrences)
+    assertEquals(before.skips, task(id).skips)
+
+    repository.skip(id, 2)
+    clock.date = day(3)
+    repository.reconcileAll()
+    assertEquals(after, history(id))
+    repository.complete(id)
+    val stats = TaskStats.of(task(id).occurrences, day(3))
+    assertEquals(TaskStats(1.0, currentStreak = 2, bestStreak = 2, timesDone = 2, timesMissed = 0), stats)
+  }
+
+  @Test
+  fun skip_weekly_whileOverdue_keepsTheSchedule() = runBlocking {
+    val id = repository.create(routine(RepeatRule.Weekdays(setOf(DayOfWeek.MONDAY))))
+    clock.date = day(2)
+    val due = mainUiState(listOf(task(id)), day(2)).dueAfterSkip(id, 3)
+    repository.skip(id, 3)
+    assertEquals(listOf(day(0) to SKIPPED, day(7) to OPEN), history(id))
+    assertEquals(day(7), due)
+    clock.date = day(6)
+    val progress = ProgressHistory(repository.observeTasks().first(), day(6), clock.zone)
+    assertEquals(listOf(0.0, 0.0, null, null, null, null, null), (0..6).map { progress.on(day(it)) })
+  }
+
+  @Test
+  fun skip_timesPerWeek_hidesIt_andKeepsTheTarget() = runBlocking {
+    // Day 6 is a Sunday, when the next week starts.
+    val id = repository.create(routine(RepeatRule.TimesPerWeek(3)))
+    repository.complete(id)
+    clock.date = day(1)
+    // Through day 14, the Monday after a whole skipped week.
+    repository.skip(id, 14)
+    assertEquals(3, task(id).open!!.requiredCount)
+    assertNull(mainUiState(listOf(task(id)), day(1)).progress)
+    assertEquals(day(15), task(id).nextDue(day(1)))
+    clock.date = day(14)
+    repository.reconcileAll()
+    assertEquals(
+      listOf(day(0) to OccurrenceStatus.CLOSED, day(6) to SKIPPED, day(13) to OPEN),
+      history(id),
+    )
+    assertNull(mainUiState(listOf(task(id)), day(14)).progress)
+    assertEquals(0.0, mainUiState(listOf(task(id)), day(15)).progress!!, 0.0)
+    // It can still be done on a skipped day.
+    assertTrue(repository.complete(id))
+  }
+
+  @Test
+  fun skip_oneTimeTask_movesItsDueDate() = runBlocking {
+    val id = repository.create(TaskDraft(TaskKind.ONE_TIME, "Post", dueDate = day(-3)))
+    val skipped = repository.skip(id, 1)!!
+    assertEquals(day(1), task(id).task.dueDate)
+    assertNull(repository.skip(id, 1))
+    repository.restore(skipped)
+    assertEquals(day(-3), task(id).task.dueDate)
+    repository.complete(id)
+    assertNull(repository.skip(id, 1))
+    val undated = repository.create(TaskDraft(TaskKind.ONE_TIME, "Some day"))
+    assertNull(repository.skip(undated, 1))
+  }
+
+  @Test
+  fun bringBack_makesTheTaskDueToday_andKeepsTheDaysBefore() = runBlocking {
+    val daily = repository.create(routine(RepeatRule.Daily))
+    val weekly = repository.create(routine(RepeatRule.Weekdays(setOf(DayOfWeek.MONDAY))))
+    val span = repository.create(routine(RepeatRule.TimesPerWeek(2)))
+    val ids = listOf(daily, weekly, span)
+    ids.forEach { repository.skip(it, 20) }
+    clock.date = day(2)
+    ids.forEach { repository.bringBack(it) }
+    assertEquals(listOf(day(0) to SKIPPED, day(1) to SKIPPED, day(2) to OPEN), history(daily))
+    assertEquals(listOf(day(0) to OPEN), history(weekly))
+    assertEquals(setOf(day(0), day(1)), task(span).open!!.skippedOn)
+    ids.forEach {
+      assertEquals(0.0, mainUiState(listOf(task(it)), day(2)).progress!!, 0.0)
+      assertEquals(listOf(day(1)), task(it).skips.map { skip -> skip.lastDay })
+    }
+  }
+
+  @Test
+  fun changingTheRule_endsASkip_butChangingTheTitleDoesNot() = runBlocking {
+    val id = repository.create(routine(RepeatRule.Daily))
+    repository.skip(id, 10)
+    repository.update(id, routine(RepeatRule.Daily, "Walk"))
+    assertEquals(day(10), task(id).open!!.dueDate)
+    repository.update(id, routine(RepeatRule.TimesPerDay(2)))
+    assertEquals(listOf(day(0) to OPEN), history(id))
+    assertTrue(task(id).skips.isEmpty())
+  }
+
+  @Test
+  fun deletingASkippedTask_canBeUndone() = runBlocking {
+    val id = repository.create(routine(RepeatRule.TimesPerMonth(2)))
+    repository.skip(id, 5)
+    val before = task(id)
+    repository.restore(repository.delete(id)!!)
+    assertEquals(before, task(id))
+  }
+
+  @Test
+  fun aSkippedPastDay_canStillBeMarkedDone() = runBlocking {
+    val id = repository.create(routine(RepeatRule.Daily))
+    repository.skip(id, 5)
+    clock.date = day(2)
+    repository.setDayDone(id, day(1), true)
+    assertEquals(day(1) to ON_TIME, history(id)[1])
+    val progress = ProgressHistory(repository.observeTasks().first(), day(2), clock.zone)
+    assertEquals(listOf(null, 1.0, null), (0..2).map { progress.on(day(it)) })
   }
 
   @Test

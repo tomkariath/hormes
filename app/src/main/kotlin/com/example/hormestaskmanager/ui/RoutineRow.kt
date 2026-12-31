@@ -146,7 +146,7 @@ internal fun spanCountText(item: RoutineItem, today: LocalDate): String? {
 private fun DayMark(day: DayCell, today: LocalDate, onClick: () -> Unit, onEdit: () -> Unit) {
   val description = stringResource(R.string.day_description, dateText(day.date, today), dayStateText(day.state))
   val edit =
-    if (day.date == today && day.requiredCount == 1) Modifier
+    if (day.date == today && (day.requiredCount == 1 || day.state == DayState.Skipped)) Modifier
     else
       Modifier.clip(CircleShape)
         .combinedClickable(
@@ -170,6 +170,7 @@ internal fun dayStateText(state: DayState): String =
     DayState.Pending -> stringResource(R.string.day_pending)
     DayState.Missed -> stringResource(R.string.day_missed)
     DayState.NotDue -> stringResource(R.string.day_not_due)
+    DayState.Skipped -> stringResource(R.string.day_skipped)
   }
 
 /** The icon or count for [state]. Describe it with [dayStateText]. */
@@ -187,6 +188,8 @@ internal fun DayStateMark(state: DayState) {
         color = colors.onSurface,
         modifier = Modifier.padding(horizontal = 4.dp).clearAndSetSemantics {},
       )
+    DayState.Skipped ->
+      Icon(painterResource(R.drawable.ic_remove), null, Modifier.size(20.dp), colors.outline)
     DayState.Pending -> Box(Modifier.size(18.dp).border(2.dp, colors.primary, CircleShape))
     DayState.NotDue ->
       Text(

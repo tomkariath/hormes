@@ -16,6 +16,9 @@ sealed interface DayState {
   /** The count of a times-per-day entry that isn't complete. It can be 0 today. */
   data class Partial(val done: Int, val required: Int) : DayState
 
+  /** The user chose not to do it. */
+  data object Skipped : DayState
+
   /** Waiting to be done today, because it is due or overdue. */
   data object Pending : DayState
 }
@@ -61,6 +64,8 @@ object RecentDays {
       val state =
         when {
           occurrences.any { it.isDoneOn(date) } -> DayState.Done
+          due?.status == OccurrenceStatus.SKIPPED || spans.any { date in it.skippedOn } ->
+            DayState.Skipped
           due != null && due.requiredCount > 1 && (due.doneCount > 0 || date == today) ->
             DayState.Partial(due.doneCount, due.requiredCount)
           date == today && open != null && open.isInToday(today) -> DayState.Pending

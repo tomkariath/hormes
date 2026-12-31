@@ -26,12 +26,15 @@ object Reconciler {
    * in between, and makes sure there is one open entry. That entry may be due in the future.
    *
    * @param startDate the first day the rule applies: the start date, or the day it was last edited.
+   * @param skips the days on which the user won't do the task. A week or month in which nothing was
+   *   done and every day is skipped is not missed.
    */
   fun reconcile(
     rule: RepeatRule,
     startDate: LocalDate,
     occurrences: List<Occurrence>,
     today: LocalDate,
+    skips: List<Skip> = emptyList(),
   ): List<Change> {
     val open = openEntry(occurrences)
     val changes = mutableListOf<Change>()
@@ -40,7 +43,7 @@ object Reconciler {
     if (open != null) {
       due = rule.nextDueAfter(open.dueDate)
       if (due > today) return emptyList()
-      changes += Change.Update(open.ended())
+      changes += Change.Update(open.withSkips(skips).ended())
     } else {
       due = firstDueWithoutOpenEntry(rule, startDate, occurrences)
     }
@@ -54,10 +57,50 @@ object Reconciler {
       due = next
     }
     missed.mapTo(changes) {
-      Change.Insert(rule.newEntry(it).copy(status = OccurrenceStatus.MISSED))
+      Change.Insert(rule.newEntry(it).withSkips(skips).ended())
     }
     changes += Change.Insert(rule.newEntry(due))
     return changes
+  }
+
+  /**
+   * Skips the [open] entry, which is due, and every other due date up to [lastDay]. The next entry is
+   * the first one after that, so the schedule stays the same. A week or month keeps its entry, which
+   * only leaves out the skipped days.
+   */
+  fun skip(rule: RepeatRule, open: Occurrence, lastDay: LocalDate): List<Change> {
+    if (open.hasSpan) return emptyList()
+    val changes = mutableListOf<Change>(Change.Update(open.copy(status = OccurrenceStatus.SKIPPED)))
+    var due = rule.nextDueAfter(open.dueDate)
+    while (due <= lastDay) {
+      changes += Change.Insert(rule.newEntry(due).copy(status = OccurrenceStatus.SKIPPED))
+      due = rule.nextDueAfter(due)
+    }
+    changes += Change.Insert(rule.newEntry(due))
+    return changes
+  }
+
+  /**
+   * When the task is due again if it is skipped up to [lastDay]. A one-time task has no [rule] and
+   * [open] entry.
+   */
+  fun dueAfterSkip(rule: RepeatRule?, open: Occurrence?, lastDay: LocalDate): LocalDate {
+    val next = if (rule == null || open == null) null else skip(rule, open, lastDay).lastOrNull()
+    return (next as? Change.Insert)?.occurrence?.dueDate ?: lastDay.plusDays(1)
+  }
+
+  /**
+   * Takes back a [skip] that isn't over [today]. The latest skipped entry that has come is open again.
+   * Run [reconcile] afterwards, because there may be no open entry.
+   */
+  fun endSkip(occurrences: List<Occurrence>, today: LocalDate): List<Change> {
+    val open = openEntry(occurrences)
+    if (open == null || open.dueDate <= today) return emptyList()
+    val (toCome, past) = (occurrences - open).partition { it.dueDate > today }
+    val latest = past.maxByOrNull { it.dueDate }?.takeIf { it.status == OccurrenceStatus.SKIPPED }
+    return listOf(Change.Delete(open)) +
+      toCome.filter { it.status == OccurrenceStatus.SKIPPED }.map { Change.Delete(it) } +
+      listOfNotNull(latest?.let { Change.Update(it.copy(status = OccurrenceStatus.OPEN)) })
   }
 
   /**
@@ -166,6 +209,15 @@ object Reconciler {
       span = (this as? RepeatRule.TimesPerSpan)?.span,
     )
 
-  private fun Occurrence.ended(): Occurrence =
-    copy(status = if (doneCount > 0) OccurrenceStatus.CLOSED else OccurrenceStatus.MISSED)
+  private fun Occurrence.ended(): Occurrence {
+    val days = ChronoUnit.DAYS.between(dueDate, lastDay).toInt() + 1
+    return copy(
+      status =
+        when {
+          doneCount > 0 -> OccurrenceStatus.CLOSED
+          hasSpan && skippedOn.size == days -> OccurrenceStatus.SKIPPED
+          else -> OccurrenceStatus.MISSED
+        }
+    )
+  }
 }

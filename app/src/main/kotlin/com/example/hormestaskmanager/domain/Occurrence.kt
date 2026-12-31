@@ -10,6 +10,8 @@ enum class OccurrenceStatus {
   MISSED,
   /** A times-per-day day, or a week or month of X times, that ended with at least one completion. */
   CLOSED,
+  /** The user chose not to do it. It doesn't count for or against the task. */
+  SKIPPED,
 }
 
 /**
@@ -34,6 +36,8 @@ data class Occurrence(
   val span: Span? = null,
   /** The days an entry with a [span] was done on. Empty for every other entry. */
   val doneOn: Set<LocalDate> = emptySet(),
+  /** The days of an entry with a [span] on which the user won't do it. Its target stays the same. */
+  val skippedOn: Set<LocalDate> = emptySet(),
 ) {
   init {
     require(doneCount >= 0) { "doneCount must not be negative, was $doneCount" }

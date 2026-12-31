@@ -64,4 +64,12 @@ interface TaskDao {
   @Update suspend fun update(occurrence: OccurrenceEntity)
 
   @Delete suspend fun delete(occurrence: OccurrenceEntity)
+
+  @Insert suspend fun insert(skip: SkipEntity)
+
+  @Insert suspend fun insertSkips(skips: List<SkipEntity>)
+
+  @Update suspend fun update(skip: SkipEntity)
+
+  @Delete suspend fun delete(skip: SkipEntity)
 }

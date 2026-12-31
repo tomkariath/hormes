@@ -12,6 +12,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,6 +43,9 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -57,6 +61,7 @@ import com.example.hormestaskmanager.domain.TaskWithHistory
 import com.example.hormestaskmanager.ui.CountDialog
 import com.example.hormestaskmanager.ui.FittingText
 import com.example.hormestaskmanager.ui.Section
+import com.example.hormestaskmanager.ui.SkipDialog
 import com.example.hormestaskmanager.ui.Sparkles
 import com.example.hormestaskmanager.ui.editor.TaskEditorSheet
 import com.example.hormestaskmanager.ui.formatter
@@ -97,6 +102,8 @@ private const val SEARCH = "search"
 fun MainScreen(
   modifier: Modifier = Modifier,
   viewModel: MainViewModel = viewModel(factory = MainViewModel.Factory),
+  appLockOn: Boolean = false,
+  onAppLockClick: () -> Unit = {},
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
@@ -107,6 +114,8 @@ fun MainScreen(
   var searching by rememberSaveable { mutableStateOf(false) }
   // The past day of an X-times-a-day task whose count is being changed.
   var countEdit by remember { mutableStateOf<Pair<RoutineItem, DayCell>?>(null) }
+  // The task on Today that was slid to "Won't do".
+  var skipping by rememberSaveable { mutableStateOf<Long?>(null) }
   val onDayEdit: (RoutineItem, DayCell) -> Unit = { item, day ->
     if (day.requiredCount > 1) countEdit = item to day
     else viewModel.setDayDone(item, day.date, done = day.state != DayState.Done)
@@ -140,6 +149,7 @@ fun MainScreen(
   val dayTitle = stringResource(R.string.title_and_day)
   val countMessage = stringResource(R.string.counter_description)
   val notDueMessage = stringResource(R.string.not_due_until)
+  val skippedMessage = stringResource(R.string.task_skipped)
   val savedInMessage = stringResource(R.string.saved_in)
   val pageTitles = MainPage.entries.map { stringResource(it.title) }
   val nextDueMessage = stringResource(R.string.saved_next_due)
@@ -173,6 +183,11 @@ fun MainScreen(
             }
           val result = snackbarHostState.showSnackbar(text, undo, duration = SnackbarDuration.Short)
           if (result == SnackbarResult.ActionPerformed) viewModel.restore(message.edited)
+        }
+        is MainMessage.Skipped -> {
+          val text = skippedMessage.format(message.title, dateFormatter.format(message.backOn))
+          val result = snackbarHostState.showSnackbar(text, undo, duration = SnackbarDuration.Long)
+          if (result == SnackbarResult.ActionPerformed) viewModel.restore(message.skipped)
         }
         is MainMessage.NotDueYet ->
           snackbarHostState.showSnackbar(notDueMessage.format(dateFormatter.format(message.date)))
@@ -213,6 +228,7 @@ fun MainScreen(
         snackbarHostState = snackbarHostState,
         onDoneChange = { viewModel.setDone(info.item.task.id, it) },
         onDayEdit = { onDayEdit(info.item, it) },
+        onBringBack = { viewModel.bringBack(info.item.task.id) },
         onEdit = { editing = info.item.task.id },
         onClose = { viewing = null },
       )
@@ -263,9 +279,12 @@ fun MainScreen(
           },
           onSearchClick = { searching = true },
           onProgressClick = { showingProgress = true },
+          onSkip = { skipping = it },
           onBackUpClick = { backUp.launch("hormes-${LocalDate.now()}.db") },
           // Any type, because file apps don't agree on the type of a backup.
           onRestoreClick = { openBackup.launch(arrayOf("*/*")) },
+          appLockOn = appLockOn,
+          onAppLockClick = onAppLockClick,
         )
       }
     }
@@ -292,6 +311,17 @@ fun MainScreen(
   }
 
   val current = state
+  val skippingTask = skipping?.let { current?.findTask(it) }
+  if (current != null && skippingTask != null) {
+    SkipDialog(
+      title = skippingTask.title,
+      today = current.today,
+      backOn = { current.dueAfterSkip(skippingTask.id, it) },
+      onConfirm = { viewModel.skip(skippingTask.id, it) },
+      onDismiss = { skipping = null },
+    )
+  }
+
   val editingId = editing
   if (current != null && editingId != null) {
     val task = current.findTask(editingId)
@@ -339,7 +369,12 @@ private fun RestoreDialog(tasksInBackup: Int, onConfirm: () -> Unit, onDismiss: 
 
 /** The menu in the title bar. */
 @Composable
-private fun MoreMenu(onBackUpClick: () -> Unit, onRestoreClick: () -> Unit) {
+private fun MoreMenu(
+  onBackUpClick: () -> Unit,
+  onRestoreClick: () -> Unit,
+  appLockOn: Boolean,
+  onAppLockClick: () -> Unit,
+) {
   var open by remember { mutableStateOf(false) }
   Box {
     IconButton(onClick = { open = true }) {
@@ -360,6 +395,15 @@ private fun MoreMenu(onBackUpClick: () -> Unit, onRestoreClick: () -> Unit) {
           onRestoreClick()
         },
       )
+      DropdownMenuItem(
+        text = { Text(stringResource(R.string.app_lock)) },
+        trailingIcon = { Checkbox(checked = appLockOn, onCheckedChange = null) },
+        onClick = {
+          open = false
+          onAppLockClick()
+        },
+        modifier = Modifier.semantics { toggleableState = ToggleableState(appLockOn) },
+      )
     }
   }
 }
@@ -379,8 +423,11 @@ private fun MainContent(
   onAddClick: (MainPage) -> Unit,
   onSearchClick: () -> Unit,
   onProgressClick: () -> Unit,
+  onSkip: (Long) -> Unit,
   onBackUpClick: () -> Unit,
   onRestoreClick: () -> Unit,
+  appLockOn: Boolean,
+  onAppLockClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val pages = MainPage.entries
@@ -396,7 +443,7 @@ private fun MainContent(
             IconButton(onClick = onSearchClick) {
               Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search))
             }
-            MoreMenu(onBackUpClick, onRestoreClick)
+            MoreMenu(onBackUpClick, onRestoreClick, appLockOn, onAppLockClick)
           },
           colors =
             TopAppBarDefaults.topAppBarColors(
@@ -435,6 +482,7 @@ private fun MainContent(
               onDayEdit,
               onTaskClick,
               onProgressClick,
+              onSkip,
               collapsed,
               onToggle,
             )
@@ -477,8 +525,11 @@ private fun MainScreenPreview() {
       onAddClick = {},
       onSearchClick = {},
       onProgressClick = {},
+      onSkip = {},
       onBackUpClick = {},
       onRestoreClick = {},
+      appLockOn = false,
+      onAppLockClick = {},
     )
   }
 }

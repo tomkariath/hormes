@@ -24,11 +24,15 @@ import com.example.hormestaskmanager.ui.RoutineRow
 import com.example.hormestaskmanager.ui.Section
 import com.example.hormestaskmanager.ui.SectionHeader
 import com.example.hormestaskmanager.ui.SimpleTaskRow
+import com.example.hormestaskmanager.ui.SlideToSkip
 import com.example.hormestaskmanager.ui.main.MainUiState
 import com.example.hormestaskmanager.ui.main.RoutineItem
 import kotlin.math.roundToInt
 
-/** Everything due today or overdue: one-time tasks, then routines, then what is already done. */
+/**
+ * Everything due today or overdue: one-time tasks, then routines, then what is already done. A slide
+ * to the right on a task that isn't done calls [onSkip].
+ */
 @Composable
 fun TodayPage(
   state: MainUiState,
@@ -36,6 +40,7 @@ fun TodayPage(
   onDayEdit: (RoutineItem, DayCell) -> Unit,
   onTaskClick: (Long) -> Unit,
   onProgressClick: () -> Unit,
+  onSkip: (Long) -> Unit,
   collapsed: Set<Section>,
   onToggle: (Section) -> Unit,
   modifier: Modifier = Modifier,
@@ -80,7 +85,9 @@ fun TodayPage(
           )
         }
         if (Section.TODAY_ONE_TIME !in collapsed) {
-          items(state.todayOneTime, key = { it.id }) { oneTimeRow(it, Modifier.animateItem()) }
+          items(state.todayOneTime, key = { it.id }) { task ->
+            SlideToSkip({ onSkip(task.id) }, Modifier.animateItem()) { oneTimeRow(task, it) }
+          }
         }
       }
       if (state.todayRoutines.isNotEmpty()) {
@@ -95,7 +102,9 @@ fun TodayPage(
           )
         }
         if (Section.TODAY_ROUTINES !in collapsed) {
-          items(state.todayRoutines, key = { it.task.id }) { routineRow(it, Modifier.animateItem()) }
+          items(state.todayRoutines, key = { it.task.id }) { item ->
+            SlideToSkip({ onSkip(item.task.id) }, Modifier.animateItem()) { routineRow(item, it) }
+          }
         }
       }
       if (state.doneToday.isNotEmpty() || state.doneRoutines.isNotEmpty()) {

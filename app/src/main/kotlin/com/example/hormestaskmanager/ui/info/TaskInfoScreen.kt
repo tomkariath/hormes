@@ -54,6 +54,7 @@ fun TaskInfoScreen(
   snackbarHostState: SnackbarHostState,
   onDoneChange: (Boolean) -> Unit,
   onDayEdit: (DayCell) -> Unit,
+  onBringBack: () -> Unit,
   onEdit: () -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
@@ -100,6 +101,11 @@ fun TaskInfoScreen(
     ) {
       Details(info)
       TodayButtons(info, onDoneChange)
+      if (info.skippedThrough != null) {
+        OutlinedButton(onClick = onBringBack, modifier = Modifier.fillMaxWidth()) {
+          Text(stringResource(R.string.bring_back))
+        }
+      }
       Stats(info.stats)
       HistoryCalendar(info, onDayEdit)
     }
@@ -119,6 +125,9 @@ private fun Details(info: TaskInfo) {
       Text(stringResource(R.string.reminder_at, timeText(task.reminderMinute)), color = variant)
     }
     spanCountText(info.item, info.today)?.let { Text(it, color = variant) }
+    if (info.skippedThrough != null) {
+      Text(stringResource(R.string.skipped_through, dateText(info.skippedThrough, info.today)))
+    }
     val nextDue = info.item.nextDue
     if (nextDue != null) {
       Text(stringResource(R.string.next_due, dateText(nextDue, info.today)), color = variant)

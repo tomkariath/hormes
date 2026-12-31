@@ -18,6 +18,7 @@ import java.io.IOException
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -73,6 +74,8 @@ class BackupsTest {
     repository.complete(gym)
     val hike = repository.create(TaskDraft(TaskKind.ROUTINE, "Hike", rule = RepeatRule.TimesPerMonth(3)))
     repository.complete(hike)
+    val run = repository.create(TaskDraft(TaskKind.ROUTINE, "Run", rule = RepeatRule.Daily))
+    repository.skip(run, 3)
     repository.create(TaskDraft(TaskKind.GOOD_TO_DO, "Read", "Any book", rule = RepeatRule.Daily))
     val post = repository.create(TaskDraft(TaskKind.ONE_TIME, "Post", null, day0, reminderMinute = 540))
     repository.reorder(listOf(post))
@@ -88,10 +91,21 @@ class BackupsTest {
     repository.delete(before.first().task.id)
     repository.create(TaskDraft(TaskKind.ONE_TIME, "Added later"))
     val backup = backups.read(file.inputStream())
-    assertEquals(5, backup.taskCount)
+    assertEquals(6, backup.taskCount)
+    assertEquals(1, before.sumOf { it.skips.size })
     repository.restore(backup)
 
     assertEquals(before, repository.getAll())
+  }
+
+  @Test
+  fun restore_keepsTheAppLockSetting() = runBlocking {
+    addTasks()
+    val backup = backups.read(save().inputStream())
+    val settings = SettingsRepository(databases.first())
+    settings.setAppLock(true)
+    repository.restore(backup)
+    assertTrue(settings.appLock.first())
   }
 
   @Test

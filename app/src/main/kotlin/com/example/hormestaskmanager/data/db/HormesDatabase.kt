@@ -11,7 +11,8 @@ import java.time.LocalDate
 
 /** Every version change needs a migration and a test in HormesDatabaseTest. */
 @Database(
-  entities = [TaskEntity::class, OccurrenceEntity::class],
+  entities = 
+    [TaskEntity::class, OccurrenceEntity::class, SkipEntity::class, SettingsEntity::class],
   version = HormesDatabase.VERSION,
   exportSchema = true,
 )
@@ -19,8 +20,10 @@ import java.time.LocalDate
 abstract class HormesDatabase : RoomDatabase() {
   abstract fun taskDao(): TaskDao
 
+  abstract fun settingsDao(): SettingsDao
+
   companion object {
-    const val VERSION = 5
+    const val VERSION = 7
     const val NAME = "hormes.db"
 
     /**
@@ -61,8 +64,40 @@ abstract class HormesDatabase : RoomDatabase() {
         }
       }
 
+    /** For "Won't do". The existing tables stay the same. */
+    val MIGRATION_5_6 =
+      object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `skips` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+              "`taskId` INTEGER NOT NULL, `firstDay` INTEGER NOT NULL, `lastDay` INTEGER NOT NULL, " +
+              "FOREIGN KEY(`taskId`) REFERENCES `tasks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+          )
+          db.execSQL("CREATE INDEX IF NOT EXISTS `index_skips_taskId` ON `skips` (`taskId`)")
+        }
+      }
+
+    /** For the app lock, which starts off. The existing tables stay the same. */
+    val MIGRATION_6_7 =
+      object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `settings` (`id` INTEGER NOT NULL, " +
+              "`appLock` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+          )
+        }
+      }
+
     /** What the app needs to open a database of any earlier version. */
-    val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+    val MIGRATIONS = 
+      arrayOf(
+        MIGRATION_1_2,
+        MIGRATION_2_3,
+        MIGRATION_3_4,
+        MIGRATION_4_5,
+        MIGRATION_5_6,
+        MIGRATION_6_7,
+      )
   }
 }
 

@@ -3,6 +3,7 @@ package com.example.hormestaskmanager.data
 import androidx.room.withTransaction
 import com.example.hormestaskmanager.data.db.HormesDatabase
 import com.example.hormestaskmanager.data.db.OccurrenceEntity
+import com.example.hormestaskmanager.data.db.SkipEntity
 import com.example.hormestaskmanager.data.db.TaskEntity
 import com.example.hormestaskmanager.data.db.TaskWithOccurrences
 import com.example.hormestaskmanager.data.db.toDomain
@@ -17,6 +18,7 @@ import com.example.hormestaskmanager.domain.Schedule
 import com.example.hormestaskmanager.domain.TaskDraft
 import com.example.hormestaskmanager.domain.TaskKind
 import com.example.hormestaskmanager.domain.TaskWithHistory
+import com.example.hormestaskmanager.domain.isInToday
 import java.time.Clock
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +30,9 @@ class DeletedTask internal constructor(internal val row: TaskWithOccurrences)
 /** A task's occurrences before a past day was changed, so the change can be undone. */
 class EditedDay
 internal constructor(internal val taskId: Long, internal val before: List<OccurrenceEntity>)
+
+/** A task as it was before it was skipped, so that can be undone. */
+class SkippedTask internal constructor(internal val before: TaskWithOccurrences)
 
 /**
  * The only way to read and change tasks. Each change runs in one transaction, together with the
@@ -73,7 +78,8 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
     }
 
   /**
-   * Saves an edited task. A changed rule keeps the history and counts from today. A routine and a
+   * Saves an edited task. A changed rule keeps the history and counts from today, which also ends a
+   * [skip]. A routine and a
    * Good to Do item can turn into each other, but not into a one-time task or back.
    */
   suspend fun update(id: Long, draft: TaskDraft) {
@@ -103,7 +109,8 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
         )
       )
       if (newSchedule != null && newSchedule != oldSchedule) {
-        val occurrences = row.toDomain().occurrences
+        endSkip(id)
+        val occurrences = requireTask(id).toDomain().occurrences
         apply(id, Reconciler.replaceRule(newSchedule.rule, occurrences, today()))
       }
       reconcile(id)
@@ -130,6 +137,7 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
     database.withTransaction {
       dao.insert(deleted.row.task)
       dao.insert(deleted.row.occurrences)
+      dao.insertSkips(deleted.row.skips)
       reconcile(deleted.row.task.id)
     }
   }
@@ -146,6 +154,7 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
       dao.deleteAll()
       dao.insertTasks(backup.rows.map { it.task })
       dao.insert(backup.rows.flatMap { it.occurrences })
+      dao.insertSkips(backup.rows.flatMap { it.skips })
       reconcileAll()
     }
   }
@@ -227,6 +236,74 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
       true
     }
 
+  /**
+   * "Won't do": takes a task out of Today for [days] days, of which today is the first. A repeating
+   * task keeps its schedule, and a one-time task is due when the days are over. Null if there is
+   * nothing left to do today.
+   */
+  suspend fun skip(id: Long, days: Int): SkippedTask? =
+    database.withTransaction {
+      require(days >= 1) { "days must be at least 1, was $days" }
+      reconcile(id)
+      val row = requireTask(id)
+      val today = today()
+      val lastDay = today.plusDays(days - 1L)
+      val rule = row.task.rule?.toDomain()?.rule
+      if (rule == null) {
+        val due = row.task.dueDate
+        if (row.task.completedAt != null || due == null || due > today) return@withTransaction null
+        dao.update(row.task.copy(dueDate = lastDay.plusDays(1), position = null))
+        return@withTransaction SkippedTask(row)
+      }
+      val open = row.toDomain().open ?: return@withTransaction null
+      if (!open.isInToday(today) || open.isDoneFor(today)) return@withTransaction null
+      dao.insert(SkipEntity(taskId = id, firstDay = today, lastDay = lastDay))
+      apply(id, Reconciler.skip(rule, open, lastDay))
+      reconcile(id)
+      SkippedTask(row)
+    }
+
+  suspend fun restore(skipped: SkippedTask) {
+    val before = skipped.before
+    val id = before.task.id
+    database.withTransaction {
+      val row = dao.get(id) ?: return@withTransaction
+      if (row.task.rule == null) {
+        dao.update(row.task.copy(dueDate = before.task.dueDate, position = before.task.position))
+        return@withTransaction
+      }
+      row.occurrences.forEach { dao.delete(it) }
+      row.skips.forEach { dao.delete(it) }
+      dao.insert(before.occurrences)
+      dao.insertSkips(before.skips)
+      reconcile(id)
+    }
+  }
+
+  /** Brings a skipped repeating task back today. */
+  suspend fun bringBack(id: Long) {
+    database.withTransaction {
+      reconcile(id)
+      endSkip(id)
+      reconcile(id)
+    }
+  }
+
+  /** Can leave the task without an open entry. */
+  private suspend fun endSkip(id: Long) {
+    val row = requireTask(id)
+    val today = today()
+    val current = row.skips.filter { today in it.firstDay..it.lastDay }
+    if (current.isEmpty()) return
+    for (skip in current) {
+      if (skip.firstDay == today) dao.delete(skip)
+      else dao.update(skip.copy(lastDay = today.minusDays(1)))
+    }
+    if (row.task.rule?.toDomain()?.rule !is RepeatRule.TimesPerSpan) {
+      apply(id, Reconciler.endSkip(row.toDomain().occurrences, today))
+    }
+  }
+
   /** Records whether a repeating task was done on a past [date]. Null if the day isn't over. */
   suspend fun setDayDone(id: Long, date: LocalDate, done: Boolean): EditedDay? =
     editDay(id, date) { if (done) markDone(it, date) else markNotDone(it, date) }
@@ -291,8 +368,17 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
 
   private suspend fun reconcile(row: TaskWithOccurrences) {
     val schedule = row.task.rule?.toDomain() ?: return
-    val occurrences: List<Occurrence> = row.toDomain().occurrences
-    apply(row.task.id, Reconciler.reconcile(schedule.rule, schedule.startDate, occurrences, today()))
+    val history = row.toDomain()
+    apply(
+      row.task.id,
+      Reconciler.reconcile(
+        schedule.rule,
+        schedule.startDate,
+        history.occurrences,
+        today(),
+        history.skips,
+      ),
+    )
     val open = dao.countOpen(row.task.id)
     check(open == 1) { "task ${row.task.id} must have one open entry, found $open" }
   }

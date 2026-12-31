@@ -25,11 +25,23 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
   - A month with fewer days than the target asks for all of them.
   - Changing between a week and a month ends the current entry, which counts as what was done. The new one starts from today, or tomorrow if today is done.
   - A week or month that ended early because the rule was changed doesn't take later corrections.
+- **Slide to "Won't do"** (`Skip`, `SlideToSkip`): on Today, sliding an open task to the right asks for how many days, today included, and takes it out of Today for them. The dialog says when it is back, and a snackbar can undo it.
+  - A repeating task keeps its schedule: due dates in those days are skipped, and the next normal one applies. Skipped due dates are left out of the score, streaks, times missed and Today's progress, and are marked – in the day columns and calendar.
+  - X times a week or month stays off Today and doesn't remind on those days, but its target stays the same. A week or month that is skipped as a whole doesn't count.
+  - A one-time task is due when the days are over. Its due date is changed, so nothing else is stored.
+  - "Bring back today" on the info screen ends it early. So does changing how the task repeats.
+  - Only Today has the slide, and only to the right, because there that doesn't turn the page. A slide to the left still does. A screen reader has it as an action.
 - **Lowering today's count** (X times a day): a long press on today's count opens the same counter as for past days. The info screen has − and + buttons. A long press on the rest of the row still adds one.
 - **Progress history** (`ProgressHistory`): a tap on the progress above Today opens a month calendar with each day's percentage at the end of that day, and the averages of the last 7 and 30 days. The averages leave out today and days with nothing due. Nothing is stored: it is worked out from the tasks as they are now, so correcting a past day changes it and deleted tasks don't count.
 - **Manual backup** (`Backups`): the ⋮ menu in the title bar has "Back up now" and "Restore backup". Android doesn't let an app start its own Google backup, so this saves a file where the user picks, through the system file picker. No permission is needed.
   - The file is a Room database with the app's schema, so the usual migrations open backups of older versions. A file from a newer version, a damaged one or any other file is refused.
   - Restoring asks first, then replaces all tasks and history in one transaction and brings them up to date. If it fails, the current tasks stay.
+- **App lock** (`AppLock`, `AppLockGate`, `PhoneLock`): off by default, in the ⋮ menu. The app then asks for the phone's own lock when it is opened, and after 5 minutes away. Turning it on or off asks too.
+  - It uses Android's own prompts, so there is no new dependency: `BiometricPrompt` from Android 10, and the phone's PIN, pattern or password screen on Android 8 and 9.
+  - If the phone's lock was removed, the app opens, turns the app lock off and says so.
+  - While it is on, reminders have a version without the task's name for the phone's lock screen. Android only uses it if the phone is set to hide sensitive notifications there, and an app can't force that.
+  - The picture in the list of recent apps is hidden. Before Android 13 that also blocks screenshots.
+  - It only guards the screen: the database and backup files aren't encrypted. The setting isn't part of a backup file.
 - **Section headings** are shaded bands, which separate the sections of a list.
 - **Progress on Today** stays visible above the list while scrolling.
 - **Sparkles** play once when marking a task done brings Today to 100%, on whichever page that happens. Not when the app is opened at 100%, not for single tasks, and not if animations are turned off on the phone.
@@ -59,7 +71,7 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 
 Not added: WorkManager, Hilt, desugaring, any networking. The pager (`HorizontalPager`) is already part of Compose foundation.
 
-## Data model (Room, schema v5, `exportSchema = true` → `app/schemas/`)
+## Data model (Room, schema v7, `exportSchema = true` → `app/schemas/`)
 
 ### `tasks`
 | column | type | notes |
@@ -87,15 +99,28 @@ The rule columns are stored through `@Embedded(prefix = "rule_") RepeatRuleEntit
 | id | Long PK | |
 | taskId | Long FK → tasks, CASCADE | indexed |
 | dueDate | Long (epochDay) | unique (taskId, dueDate) |
-| status | TEXT enum | `OPEN`, `ON_TIME`, `LATE`, `MISSED`, `CLOSED` (CLOSED is for an ended X-times-a-day day) |
+| status | TEXT enum | `OPEN`, `ON_TIME`, `LATE`, `MISSED`, `CLOSED`, `SKIPPED` (CLOSED is for an ended X-times-a-day day, SKIPPED for "Won't do") |
 | doneCount | Int | 0/1, or the count for X times a day |
 | requiredCount | Int | 1, or a copy of X at creation (so editing X doesn't rewrite history) |
 | completedAt / completedOn | Long? | when the entry was completed |
 | doneWeekdays | Int? | X times a week only: the days done, as a bitmask like `rule_weekdays`; null for every other entry |
 | doneMonthDays | Int? | X times a month only: the days done, as a bitmask with the 1st as bit 0; null for every other entry |
 
+### `skips`: the days of "Won't do", for repeating tasks
+| column | type | notes |
+|---|---|---|
+| id | Long PK | |
+| taskId | Long FK → tasks, CASCADE | indexed |
+| firstDay, lastDay | Long (epochDay) | both included |
+
+### `settings`: one row, or none while everything has its default
+| column | type | notes |
+|---|---|---|
+| id | Int PK | always 1 |
+| appLock | Boolean | |
+
 **Invariant:** at most one `OPEN` row per task. The repository checks it, and the tests assert it.
-History, the score and the 7-day strip are all derived from this table. Nothing derived is stored.
+History, the score and the 7-day strip are all derived from `occurrences` and `skips`. Nothing derived is stored.
 
 ### Pure domain (no Android), `domain/`
 - `RepeatRule.nextDueAfter(date)` / `firstDueOnOrAfter(date)`: the fixed-calendar math with clamping.
@@ -144,6 +169,12 @@ One alarm per task, set for the next time it is due and still undone. Use `setEx
 ## Backlog (not scheduled)
 - **Today widget.** A home screen widget that shows what is on Today. It has to update when a task changes, at midnight and after a restart, also while the app is closed.
   *To decide:* whether tasks can be marked done from the widget or a tap only opens the app (widgets have no long press of their own); what it shows (suggested: the open tasks and the progress, without the day columns); which sizes; and whether to add the Jetpack Glance library, which needs approval, or use Android's built-in RemoteViews.
+- **Weekly auto-backup.** Save a backup file every week without being asked, in the same format as "Back up now".
+  *To decide:* where the files go (suggested: a folder the user picks once), how many old ones to keep, and how a failed backup is shown. The exact time doesn't matter, so WorkManager suits this better than AlarmManager, but it is a new dependency and needs approval.
+- **Checklist in a task.** Smaller steps inside a task that can be ticked off one by one.
+  *To decide:* whether ticking the last step marks the task done; whether steps count towards the progress and score; and whether a repeating task's steps are cleared for each due date. Needs a schema change, so a migration and a test. Backups have to include the steps.
+- **Smaller, faster release.** Turn on R8 code and resource shrinking for the release build, where `isMinifyEnabled` is `false` today. Compare the APK size and start time before and after, and test the release build itself, including reminders, backup and restore.
+- **Automated checks on each push.** A GitHub Actions workflow that runs `./gradlew assembleDebug testDebugUnitTest lintDebug`. The repo has no workflows yet. It doesn't need the release key.
 
 ## Critical files
 - `app/build.gradle.kts`, `gradle/libs.versions.toml`, `app/src/main/AndroidManifest.xml`, `app/src/main/res/xml/{backup_rules,data_extraction_rules}.xml`

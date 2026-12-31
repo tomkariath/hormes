@@ -12,6 +12,7 @@ import com.example.hormestaskmanager.data.Backup
 import com.example.hormestaskmanager.data.Backups
 import com.example.hormestaskmanager.data.DeletedTask
 import com.example.hormestaskmanager.data.EditedDay
+import com.example.hormestaskmanager.data.SkippedTask
 import com.example.hormestaskmanager.data.TaskRepository
 import com.example.hormestaskmanager.domain.TaskDraft
 import com.example.hormestaskmanager.domain.TaskKind
@@ -57,6 +58,10 @@ sealed interface MainMessage {
     val required: Int,
   ) : MainMessage
 
+  /** "Won't do" until [backOn]. Can be undone with [MainViewModel.restore]. */
+  data class Skipped(val skipped: SkippedTask, val title: String, val backOn: LocalDate) :
+    MainMessage
+
   /** A repeating task can't be marked done before [date]. */
   data class NotDueYet(val date: LocalDate) : MainMessage
 
@@ -82,7 +87,7 @@ fun savedMessage(saved: TaskWithHistory, page: MainPage, today: LocalDate): Main
   val home =
     when (task.kind) {
       TaskKind.ROUTINE -> {
-        val nextDue = saved.open?.nextDue(today)
+        val nextDue = saved.nextDue(today)
         if (nextDue != null && saved.occurrences.none { it.isInToday(today) }) {
           return MainMessage.NextDue(nextDue)
         }
@@ -181,7 +186,7 @@ class MainViewModel(
           MainMessage.Completed(id, saved.task.title, entry.doneCount, entry.requiredCount)
         )
       } else {
-        saved.open?.nextDue(today.value)?.let { messageChannel.send(MainMessage.NotDueYet(it)) }
+        saved.nextDue(today.value)?.let { messageChannel.send(MainMessage.NotDueYet(it)) }
       }
     }
   }
@@ -235,6 +240,26 @@ class MainViewModel(
         messageChannel.send(MainMessage.DayChanged(it, item.task.title, date, count, required))
       }
     }
+  }
+
+  /** "Won't do": takes a task out of Today for [days] days, of which today is the first. */
+  fun skip(id: Long, days: Int) {
+    refreshToday()
+    viewModelScope.launch {
+      val skipped = repository.skip(id, days) ?: return@launch
+      val saved = repository.getTask(id) ?: return@launch
+      val backOn = saved.nextDue(today.value) ?: saved.task.dueDate ?: return@launch
+      messageChannel.send(MainMessage.Skipped(skipped, saved.task.title, backOn))
+    }
+  }
+
+  fun bringBack(id: Long) {
+    refreshToday()
+    viewModelScope.launch { repository.bringBack(id) }
+  }
+
+  fun restore(task: SkippedTask) {
+    viewModelScope.launch { repository.restore(task) }
   }
 
   fun restore(day: EditedDay) {

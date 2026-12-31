@@ -10,6 +10,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.example.hormestaskmanager.MainActivity
 import com.example.hormestaskmanager.R
+import com.example.hormestaskmanager.data.SettingsRepository
 import com.example.hormestaskmanager.data.TaskRepository
 import com.example.hormestaskmanager.domain.Span
 import com.example.hormestaskmanager.domain.TaskWithHistory
@@ -31,6 +32,7 @@ import kotlinx.coroutines.sync.withLock
 class Reminders(
   private val context: Context,
   private val repository: TaskRepository,
+  private val settings: SettingsRepository,
   private val clock: Clock,
 ) {
   private val alarms = context.getSystemService(AlarmManager::class.java)
@@ -99,7 +101,7 @@ class Reminders(
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-  private fun notify(item: TaskWithHistory) {
+  private suspend fun notify(item: TaskWithHistory) {
     // Creating a channel that exists does nothing.
     notifications.createNotificationChannel(
       NotificationChannel(
@@ -131,8 +133,7 @@ class Reminders(
       } else {
         item.task.notes
       }
-    notifications.notify(
-      item.task.id.toInt(),
+    val builder =
       NotificationCompat.Builder(context, CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_notification)
         .setContentTitle(item.task.title)
@@ -141,8 +142,18 @@ class Reminders(
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setContentIntent(openApp)
         .setAutoCancel(true)
-        .build(),
-    )
+    if (settings.appLock.first()) {
+      // Android shows this one on the lock screen if the phone hides sensitive content there.
+      builder
+        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        .setPublicVersion(
+          NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.reminder_hidden))
+            .build()
+        )
+    }
+    notifications.notify(item.task.id.toInt(), builder.build())
   }
 
   private fun now(): LocalDateTime = LocalDateTime.now(clock)
