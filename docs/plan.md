@@ -21,6 +21,10 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
   - A first week that starts late asks for no more days than it has left. A week that ends short scores as a fraction and ends the streak, which counts weeks. A week with nothing done is missed.
   - Its days are marked done or not due, never missed. Reminders come daily until the target is reached.
   - Changing a task to or from it keeps all finished entries. A week that is cut short this way counts as what was done.
+- **X times a month** (`TimesPerMonth`): works like X times a week, over a calendar month. The two share their code (`TimesPerSpan`, `Span`). The row says "This month: 1 of 3", and streaks count months.
+  - A month with fewer days than the target asks for all of them.
+  - Changing between a week and a month ends the current entry, which counts as what was done. The new one starts from today, or tomorrow if today is done.
+  - A week or month that ended early because the rule was changed doesn't take later corrections.
 - **Lowering today's count** (X times a day): a long press on today's count opens the same counter as for past days. The info screen has − and + buttons. A long press on the rest of the row still adds one.
 - **Progress history** (`ProgressHistory`): a tap on the progress above Today opens a month calendar with each day's percentage at the end of that day, and the averages of the last 7 and 30 days. The averages leave out today and days with nothing due. Nothing is stored: it is worked out from the tasks as they are now, so correcting a past day changes it and deleted tasks don't count.
 - **Manual backup** (`Backups`): the ⋮ menu in the title bar has "Back up now" and "Restore backup". Android doesn't let an app start its own Google backup, so this saves a file where the user picks, through the system file picker. No permission is needed.
@@ -55,7 +59,7 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 
 Not added: WorkManager, Hilt, desugaring, any networking. The pager (`HorizontalPager`) is already part of Compose foundation.
 
-## Data model (Room, schema v4, `exportSchema = true` → `app/schemas/`)
+## Data model (Room, schema v5, `exportSchema = true` → `app/schemas/`)
 
 ### `tasks`
 | column | type | notes |
@@ -68,8 +72,8 @@ Not added: WorkManager, Hilt, desugaring, any networking. The pager (`Horizontal
 | completedAt / completedOn | Long? ms / Long? epochDay | ONE_TIME only |
 | reminderMinute | Int? | minute of the day, 0–1439 |
 | position | Int? | ONE_TIME only: the user's order within a due date; null = not moved |
-| **rule_type** | TEXT? enum | `DAILY`, `TIMES_PER_DAY`, `WEEKDAYS`, `EVERY_N_DAYS`, `MONTHLY`, `EVERY_N_MONTHS`, `YEARLY`, `TIMES_PER_WEEK`; null = no repeat (ONE_TIME only) |
-| rule_interval | Int | the "X" for times per day, times per week, every X days and every X months; otherwise 1 |
+| **rule_type** | TEXT? enum | `DAILY`, `TIMES_PER_DAY`, `WEEKDAYS`, `EVERY_N_DAYS`, `MONTHLY`, `EVERY_N_MONTHS`, `YEARLY`, `TIMES_PER_WEEK`, `TIMES_PER_MONTH`; null = no repeat (ONE_TIME only) |
+| rule_interval | Int | the "X" for times per day, times per week, times per month, every X days and every X months; otherwise 1 |
 | rule_weekdays | Int | bitmask, Mon = bit 0 … Sun = bit 6 (WEEKDAYS; a once-a-week rule has one bit) |
 | rule_dayOfMonth | Int? | 1–31 (MONTHLY, EVERY_N_MONTHS, YEARLY) |
 | rule_month | Int? | 1–12 (YEARLY) |
@@ -88,6 +92,7 @@ The rule columns are stored through `@Embedded(prefix = "rule_") RepeatRuleEntit
 | requiredCount | Int | 1, or a copy of X at creation (so editing X doesn't rewrite history) |
 | completedAt / completedOn | Long? | when the entry was completed |
 | doneWeekdays | Int? | X times a week only: the days done, as a bitmask like `rule_weekdays`; null for every other entry |
+| doneMonthDays | Int? | X times a month only: the days done, as a bitmask with the 1st as bit 0; null for every other entry |
 
 **Invariant:** at most one `OPEN` row per task. The repository checks it, and the tests assert it.
 History, the score and the 7-day strip are all derived from this table. Nothing derived is stored.
@@ -137,8 +142,6 @@ One alarm per task, set for the next time it is due and still undone. Use `setEx
 *Accept:* `adb shell bmgr backupnow` then restore brings tasks back (manual).
 
 ## Backlog (not scheduled)
-- **Repeat X times a month.** Like X times a week (`TimesPerWeek`), but counted over a calendar month.
-  *To decide:* whether it shows on Today every day until the target is reached, as for a week.
 - **Today widget.** A home screen widget that shows what is on Today. It has to update when a task changes, at midnight and after a restart, also while the app is closed.
   *To decide:* whether tasks can be marked done from the widget or a tap only opens the app (widgets have no long press of their own); what it shows (suggested: the open tasks and the progress, without the day columns); which sizes; and whether to add the Jetpack Glance library, which needs approval, or use Android's built-in RemoteViews.
 

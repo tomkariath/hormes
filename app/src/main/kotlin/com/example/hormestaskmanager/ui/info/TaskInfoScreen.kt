@@ -43,7 +43,7 @@ import com.example.hormestaskmanager.ui.ruleText
 import com.example.hormestaskmanager.ui.theme.onTitleBar
 import com.example.hormestaskmanager.ui.theme.titleBar
 import com.example.hormestaskmanager.ui.timeText
-import com.example.hormestaskmanager.ui.weekCountText
+import com.example.hormestaskmanager.ui.spanCountText
 import kotlin.math.roundToInt
 
 /** The details, stats and history of a repeating task. */
@@ -118,7 +118,7 @@ private fun Details(info: TaskInfo) {
     if (task.reminderMinute != null) {
       Text(stringResource(R.string.reminder_at, timeText(task.reminderMinute)), color = variant)
     }
-    weekCountText(info.item, info.today)?.let { Text(it, color = variant) }
+    spanCountText(info.item, info.today)?.let { Text(it, color = variant) }
     val nextDue = info.item.nextDue
     if (nextDue != null) {
       Text(stringResource(R.string.next_due, dateText(nextDue, info.today)), color = variant)

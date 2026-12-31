@@ -48,20 +48,42 @@ sealed interface RepeatRule {
   }
 
   /**
-   * Done on [times] different days of a week, whichever they are. A week runs from Sunday to
-   * Saturday and has one entry, which is due from its first day. The first week can be shorter.
+   * Done on [times] different days of a [span], whichever they are. Each week or month has one entry,
+   * which is due from its first day. The first one can be shorter.
    */
-  data class TimesPerWeek(val times: Int) : RepeatRule {
+  sealed interface TimesPerSpan : RepeatRule {
+    val times: Int
+    val span: Span
+
+    override fun firstDueOnOrAfter(date: LocalDate): LocalDate = date
+
+    override fun nextDueAfter(date: LocalDate): LocalDate = span.lastDay(date).plusDays(1)
+  }
+
+  data class TimesPerWeek(override val times: Int) : TimesPerSpan {
     init {
       require(times in 1..MAX) { "times must be in 1..$MAX, was $times" }
     }
 
-    override fun firstDueOnOrAfter(date: LocalDate): LocalDate = date
-
-    override fun nextDueAfter(date: LocalDate): LocalDate = date.endOfWeek().plusDays(1)
+    override val span
+      get() = Span.WEEK
 
     companion object {
       const val MAX = 7
+    }
+  }
+
+  /** A month with fewer than [times] days asks for all of them. */
+  data class TimesPerMonth(override val times: Int) : TimesPerSpan {
+    init {
+      require(times in 1..MAX) { "times must be in 1..$MAX, was $times" }
+    }
+
+    override val span
+      get() = Span.MONTH
+
+    companion object {
+      const val MAX = 31
     }
   }
 
@@ -175,9 +197,20 @@ sealed interface RepeatRule {
   }
 }
 
-/** The Saturday on or after this date. */
-internal fun LocalDate.endOfWeek(): LocalDate =
-  with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY))
+/** The time in which a task is done on some number of days. */
+enum class Span {
+  /** Sunday to Saturday. */
+  WEEK,
+  /** A calendar month. */
+  MONTH;
+
+  /** The last day of the week or month that [date] is in. */
+  fun lastDay(date: LocalDate): LocalDate =
+    when (this) {
+      WEEK -> date.with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY))
+      MONTH -> date.with(TemporalAdjusters.lastDayOfMonth())
+    }
+}
 
 private fun requireDayOfMonth(dayOfMonth: Int) {
   require(dayOfMonth in 1..31) { "dayOfMonth must be in 1..31, was $dayOfMonth" }

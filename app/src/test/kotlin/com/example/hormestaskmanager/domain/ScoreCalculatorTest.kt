@@ -81,7 +81,7 @@ class ScoreCalculatorTest {
   fun timesPerWeek_countsTheWeekOnceItIsFullOrOver() {
     val sunday = LocalDate.parse("2027-01-03")
     val tuesday = sunday.plusDays(2)
-    val none = Occurrence(sunday, requiredCount = 2, weekDays = emptySet())
+    val none = Occurrence(sunday, requiredCount = 2, span = Span.WEEK)
     val one = none.withDay(sunday, true)
     assertNull(ScoreCalculator.score(listOf(one), tuesday))
     assertEquals(1.0, ScoreCalculator.score(listOf(one.withDay(tuesday, true)), tuesday)!!, 0.0)

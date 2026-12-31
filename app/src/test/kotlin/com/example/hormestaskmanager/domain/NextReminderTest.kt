@@ -99,7 +99,7 @@ class NextReminderTest {
   fun timesPerWeek_remindsDaily_untilTheWeekIsFull() {
     // Today is a Monday, and the next week starts on Sunday, 6 days later.
     val rule = RepeatRule.TimesPerWeek(2)
-    val none = Occurrence(today.minusDays(1), requiredCount = 2, weekDays = emptySet())
+    val none = Occurrence(today.minusDays(1), requiredCount = 2, span = Span.WEEK)
     assertEquals(nine, routine(rule, none).nextReminderAt(before))
     assertTrue(routine(rule, none).needsReminder(nine))
     val one = none.withDay(today, true)
@@ -108,5 +108,18 @@ class NextReminderTest {
     val full = one.withDay(today.minusDays(1), true)
     assertEquals(nine.plusDays(6), routine(rule, full).nextReminderAt(before))
     assertFalse(routine(rule, full).needsReminder(nine.plusDays(1)))
+  }
+
+  @Test
+  fun timesPerMonth_remindsDaily_untilTheMonthIsFull() {
+    val rule = RepeatRule.TimesPerMonth(1)
+    val none = Occurrence(today.withDayOfMonth(1), span = Span.MONTH)
+    assertEquals(nine, routine(rule, none).nextReminderAt(before))
+    val full = none.withDay(today, true)
+    assertEquals(
+      today.withDayOfMonth(1).plusMonths(1),
+      routine(rule, full).nextReminderAt(before)!!.toLocalDate(),
+    )
+    assertFalse(routine(rule, full).needsReminder(nine))
   }
 }

@@ -71,6 +71,8 @@ class BackupsTest {
     repository.complete(water)
     val gym = repository.create(TaskDraft(TaskKind.ROUTINE, "Gym", rule = RepeatRule.TimesPerWeek(2)))
     repository.complete(gym)
+    val hike = repository.create(TaskDraft(TaskKind.ROUTINE, "Hike", rule = RepeatRule.TimesPerMonth(3)))
+    repository.complete(hike)
     repository.create(TaskDraft(TaskKind.GOOD_TO_DO, "Read", "Any book", rule = RepeatRule.Daily))
     val post = repository.create(TaskDraft(TaskKind.ONE_TIME, "Post", null, day0, reminderMinute = 540))
     repository.reorder(listOf(post))
@@ -86,7 +88,7 @@ class BackupsTest {
     repository.delete(before.first().task.id)
     repository.create(TaskDraft(TaskKind.ONE_TIME, "Added later"))
     val backup = backups.read(file.inputStream())
-    assertEquals(4, backup.taskCount)
+    assertEquals(5, backup.taskCount)
     repository.restore(backup)
 
     assertEquals(before, repository.getAll())

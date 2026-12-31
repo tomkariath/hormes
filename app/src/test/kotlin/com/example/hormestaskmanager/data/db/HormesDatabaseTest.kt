@@ -9,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.hormestaskmanager.domain.Occurrence
 import com.example.hormestaskmanager.domain.OccurrenceStatus
 import com.example.hormestaskmanager.domain.RepeatRule
+import com.example.hormestaskmanager.domain.Span
 import com.example.hormestaskmanager.domain.Schedule
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -116,20 +117,21 @@ class HormesDatabaseTest {
     }
   }
 
-  @Test
-  fun migration3To4_changesNoExistingValue() {
-    fun dump(db: SupportSQLiteDatabase, table: String): List<Map<String, String?>> =
-      db.query("SELECT * FROM $table ORDER BY id").use { cursor ->
-        buildList {
-          while (cursor.moveToNext()) {
-            add(cursor.columnNames.associateWith { cursor.getString(cursor.getColumnIndexOrThrow(it)) })
-          }
+  private fun dump(db: SupportSQLiteDatabase, table: String): List<Map<String, String?>> =
+    db.query("SELECT * FROM $table ORDER BY id").use { cursor ->
+      buildList {
+        while (cursor.moveToNext()) {
+          add(cursor.columnNames.associateWith { cursor.getString(cursor.getColumnIndexOrThrow(it)) })
         }
       }
+    }
+
+  @Test
+  fun migration3To4_changesNoExistingValue() {
     val tasks: List<Map<String, String?>>
     val occurrences: List<Map<String, String?>>
     helper.createDatabase(DB, 3).use { db ->
-      RuleType.entries.filter { it != RuleType.TIMES_PER_WEEK }.forEachIndexed { index, type ->
+      RuleType.entries.filter { it != RuleType.TIMES_PER_WEEK && it != RuleType.TIMES_PER_MONTH }.forEachIndexed { index, type ->
         db.execSQL(
           "INSERT INTO tasks (kind, title, notes, createdAt, reminderMinute, rule_type, " +
             "rule_interval, rule_weekdays, rule_dayOfMonth, rule_month, rule_anchorDate) VALUES " +
@@ -156,9 +158,43 @@ class HormesDatabaseTest {
   }
 
   @Test
+  fun migration4To5_changesNoExistingValue() {
+    val tasks: List<Map<String, String?>>
+    val occurrences: List<Map<String, String?>>
+    helper.createDatabase(DB, 4).use { db ->
+      db.execSQL(
+        "INSERT INTO tasks (id, kind, title, createdAt, rule_type, rule_interval, rule_weekdays, " +
+          "rule_anchorDate) VALUES (1, 'ROUTINE', 'Gym', 1000, 'TIMES_PER_WEEK', 3, 0, 20000)"
+      )
+      db.execSQL(
+        "INSERT INTO occurrences (taskId, dueDate, status, doneCount, requiredCount, completedAt, " +
+          "completedOn, doneWeekdays) VALUES (1, 20000, 'ON_TIME', 1, 1, 3000, 20000, NULL), " +
+          "(1, 20001, 'OPEN', 2, 3, NULL, NULL, 10)"
+      )
+      tasks = dump(db, "tasks")
+      occurrences = dump(db, "occurrences")
+    }
+    helper.runMigrationsAndValidate(DB, 5, true, HormesDatabase.MIGRATION_4_5).use { db ->
+      assertEquals(tasks, dump(db, "tasks"))
+      assertEquals(occurrences.map { it + ("doneMonthDays" to null) }, dump(db, "occurrences"))
+    }
+  }
+
+  @Test
+  fun timesPerMonthEntry_survivesTheRoundTrip() {
+    val first = LocalDate.parse("2027-01-01")
+    val none = Occurrence(first, span = Span.MONTH)
+    val ends = none.withDay(first, true).withDay(first.plusDays(30), true)
+    val lateStart = Occurrence(first.plusDays(9), span = Span.MONTH).withDay(first.plusDays(20), true)
+    for (entry in listOf(none, ends, lateStart)) {
+      assertEquals(entry, entry.toEntity(1).toDomain())
+    }
+  }
+
+  @Test
   fun timesPerWeekEntry_survivesTheRoundTrip() {
     val monday = LocalDate.parse("2027-01-04")
-    val none = Occurrence(monday, weekDays = emptySet())
+    val none = Occurrence(monday, span = Span.WEEK)
     val two = none.withDay(monday, true).withDay(monday.plusDays(4), true)
     for (entry in listOf(none, two, Occurrence(monday))) {
       assertEquals(entry, entry.toEntity(1).toDomain())
@@ -178,6 +214,7 @@ class HormesDatabaseTest {
         RepeatRule.EveryNMonths(2, 31, start),
         RepeatRule.Yearly(Month.FEBRUARY, 29),
         RepeatRule.TimesPerWeek(3),
+        RepeatRule.TimesPerMonth(31),
       )
     val entities = rules.map { Schedule(it, start).toEntity() }
     assertEquals(RuleType.entries, entities.map { it.type })

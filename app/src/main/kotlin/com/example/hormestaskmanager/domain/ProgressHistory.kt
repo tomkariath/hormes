@@ -78,8 +78,8 @@ private fun TaskWithHistory.fractionOn(date: LocalDate): Double? {
 private fun Occurrence.fractionOn(date: LocalDate, isCurrent: Boolean): Double? {
   if (isDoneOn(date)) return 1.0
   if (date < dueDate || !isCurrent) return null
-  if (isWeekly) {
-    val before = weekDates().count { it < date }
+  if (hasSpan) {
+    val before = doneOn.count { it < date }
     return if (date <= lastDay && before < requiredCount) 0.0 else null
   }
   if (date == dueDate) return if (completedOn == null) doneFraction else 0.0

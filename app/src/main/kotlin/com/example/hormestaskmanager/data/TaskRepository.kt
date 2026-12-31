@@ -152,7 +152,7 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
 
   /**
    * Marks a task done, adds one to today's count for an X-times-a-day task, or adds today to the
-   * week of an X-times-a-week task. Returns false if
+   * week or month of a task that is done X times in one. Returns false if
    * there is nothing to complete: it is already done, or not due yet.
    */
   suspend fun complete(id: Long): Boolean =
@@ -171,7 +171,7 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
       if (open == null || open.dueDate > today) return@withTransaction false
       if (rule is RepeatRule.TimesPerDay) {
         dao.update(open.copy(doneCount = open.doneCount + 1).toEntity(id))
-      } else if (open.isWeekly) {
+      } else if (open.hasSpan) {
         // Once a day. More days than needed are fine.
         if (open.isDoneOn(today)) return@withTransaction false
         dao.update(open.withDay(today, true).toEntity(id))
@@ -205,12 +205,12 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
       val history = row.toDomain()
       val open = history.open
       val rule = history.task.schedule?.rule
-      if (rule is RepeatRule.TimesPerWeek) {
+      if (rule is RepeatRule.TimesPerSpan) {
         if (open != null && open.isDoneOn(today())) {
           dao.update(open.withDay(today(), false).toEntity(id))
           return@withTransaction true
         }
-        val changes = Reconciler.undoBeforeWeek(rule, history.occurrences, today())
+        val changes = Reconciler.undoBeforeSpan(rule, history.occurrences, today())
         apply(id, changes)
         return@withTransaction changes.isNotEmpty()
       }

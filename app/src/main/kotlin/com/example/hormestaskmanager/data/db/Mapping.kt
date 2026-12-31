@@ -3,10 +3,12 @@ package com.example.hormestaskmanager.data.db
 import com.example.hormestaskmanager.domain.Occurrence
 import com.example.hormestaskmanager.domain.RepeatRule
 import com.example.hormestaskmanager.domain.Schedule
+import com.example.hormestaskmanager.domain.Span
 import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.domain.TaskWithHistory
 import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.Month
 
 fun TaskWithOccurrences.toDomain() =
@@ -35,7 +37,23 @@ fun OccurrenceEntity.toDomain() =
     requiredCount = requiredCount,
     completedOn = completedOn,
     id = id,
-    weekDays = doneWeekdays?.toDays(),
+    span =
+      when {
+        doneWeekdays != null -> Span.WEEK
+        doneMonthDays != null -> Span.MONTH
+        else -> null
+      },
+    doneOn =
+      when {
+        doneWeekdays != null -> {
+          val saturday = Span.WEEK.lastDay(dueDate)
+          doneWeekdays.toDays().mapTo(mutableSetOf()) { day ->
+            saturday.minusDays(Math.floorMod(DayOfWeek.SATURDAY.value - day.value, 7).toLong())
+          }
+        }
+        doneMonthDays != null -> doneMonthDays.toDates(dueDate)
+        else -> emptySet()
+      },
   )
 
 fun Occurrence.toEntity(taskId: Long, completedAt: Instant? = null) =
@@ -48,7 +66,10 @@ fun Occurrence.toEntity(taskId: Long, completedAt: Instant? = null) =
     requiredCount = requiredCount,
     completedAt = completedAt,
     completedOn = completedOn,
-    doneWeekdays = weekDays?.toMask(),
+    doneWeekdays = if (span == Span.WEEK) doneOn.mapTo(mutableSetOf()) { it.dayOfWeek }.toMask() else null,
+    doneMonthDays =
+      if (span == Span.MONTH) doneOn.fold(0) { mask, date -> mask or (1 shl (date.dayOfMonth - 1)) }
+      else null,
   )
 
 fun Schedule.toEntity(): RepeatRuleEntity {
@@ -57,6 +78,7 @@ fun Schedule.toEntity(): RepeatRuleEntity {
     RepeatRule.Daily -> base
     is RepeatRule.TimesPerDay -> base.copy(type = RuleType.TIMES_PER_DAY, interval = rule.times)
     is RepeatRule.TimesPerWeek -> base.copy(type = RuleType.TIMES_PER_WEEK, interval = rule.times)
+    is RepeatRule.TimesPerMonth -> base.copy(type = RuleType.TIMES_PER_MONTH, interval = rule.times)
     is RepeatRule.Weekdays -> base.copy(type = RuleType.WEEKDAYS, weekdays = rule.days.toMask())
     is RepeatRule.EveryNDays -> base.copy(type = RuleType.EVERY_N_DAYS, interval = rule.days)
     is RepeatRule.AfterCompletion ->
@@ -89,6 +111,7 @@ fun RepeatRuleEntity.toDomain(): Schedule {
       RuleType.DAILY -> RepeatRule.Daily
       RuleType.TIMES_PER_DAY -> RepeatRule.TimesPerDay(interval)
       RuleType.TIMES_PER_WEEK -> RepeatRule.TimesPerWeek(interval)
+      RuleType.TIMES_PER_MONTH -> RepeatRule.TimesPerMonth(interval)
       RuleType.WEEKDAYS ->
         if (weekdays == 0) RepeatRule.AfterCompletion(RepeatRule.Period.WEEK)
         else RepeatRule.Weekdays(weekdays.toDays())
@@ -113,3 +136,7 @@ private fun Set<DayOfWeek>.toMask(): Int = fold(0) { mask, day -> mask or (1 shl
 
 private fun Int.toDays(): Set<DayOfWeek> =
   DayOfWeek.entries.filterTo(mutableSetOf()) { this and (1 shl it.ordinal) != 0 }
+
+/** The dates in the month of [first] whose bits are set. */
+private fun Int.toDates(first: LocalDate): Set<LocalDate> =
+  (1..first.lengthOfMonth()).filter { this and (1 shl (it - 1)) != 0 }.mapTo(mutableSetOf()) { first.withDayOfMonth(it) }

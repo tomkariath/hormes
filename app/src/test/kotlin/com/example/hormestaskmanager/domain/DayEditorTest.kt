@@ -149,21 +149,55 @@ class DayEditorTest {
     val task = Task(RepeatRule.TimesPerWeek(2), today = day(8)).done(1).done(3)
     fun first() = task.rows.minBy { it.dueDate }
     assertEquals(CLOSED, first().status)
-    assertEquals(listOf(day(1), day(3)), first().weekDates())
+    assertEquals(listOf(day(1), day(3)), first().doneOn.sorted())
     task.notDone(1).notDone(3)
     assertEquals(MISSED, first().status)
     task.done(7)
-    assertEquals(listOf(day(7)), task.rows.single { it.status == OPEN }.weekDates())
+    assertEquals(listOf(day(7)), task.rows.single { it.status == OPEN }.doneOn.sorted())
   }
 
   @Test
   fun timesPerWeek_takesDaysFromBeforeTheTaskWasAdded() {
     // Added on a Wednesday. The Monday is in the same week, and day -3 is in the one before.
     val task = Task(RepeatRule.TimesPerWeek(3), today = day(2), start = day(2)).done(0).done(-3)
-    assertEquals(listOf(day(-3)), task.rows.first { it.status == CLOSED }.weekDates())
-    assertEquals(listOf(day(0)), task.rows.single { it.status == OPEN }.weekDates())
+    assertEquals(listOf(day(-3)), task.rows.first { it.status == CLOSED }.doneOn.sorted())
+    assertEquals(listOf(day(0)), task.rows.single { it.status == OPEN }.doneOn.sorted())
     task.notDone(-3).notDone(0)
     assertEquals(1, task.rows.size)
+  }
+
+  @Test
+  fun timesPerMonth_takesDaysFromBeforeTheTaskWasAdded() {
+    // Added on January 6. January 4 is in the same month, and day -5 is December 30.
+    val task = Task(RepeatRule.TimesPerMonth(3), today = day(2), start = day(2)).done(0).done(-5)
+    assertEquals(listOf(day(-5)), task.rows.first { it.status == CLOSED }.doneOn.sorted())
+    assertEquals(listOf(day(0)), task.rows.single { it.status == OPEN }.doneOn.sorted())
+    task.notDone(-5).notDone(0)
+    assertEquals(1, task.rows.size)
+  }
+
+  @Test
+  fun monthEndedByANewRule_doesNotTakeLaterDays() {
+    // The month ended on day 1, and from day 2 the task was due on Wednesdays.
+    val month =
+      Occurrence(day(0), CLOSED, doneCount = 1, span = Span.MONTH, doneOn = setOf(day(0)))
+    val rows = listOf(month, Occurrence(day(2), ON_TIME, 1, completedOn = day(2)), Occurrence(day(9)))
+    val editor =
+      DayEditor(RepeatRule.Weekdays(setOf(DayOfWeek.WEDNESDAY)), startDate = day(2), createdOn = day(0))
+    val after = editor.markDone(rows, day(4))
+    assertEquals(rows.toSet(), after.toSet() - after.single { it.dueDate == day(4) })
+    assertEquals(rows.toSet(), editor.markNotDone(after, day(4)).toSet())
+  }
+
+  @Test
+  fun dayOfAnEarlierRule_doesNotStretchTheNewMonthOverIt() {
+    // Due on Mondays until the task became X times a month on day 9.
+    val month = Occurrence(day(9), requiredCount = 3, span = Span.MONTH)
+    val rows = listOf(Occurrence(day(0), ON_TIME, 1, completedOn = day(0)), Occurrence(day(7), MISSED), month)
+    val editor = DayEditor(RepeatRule.TimesPerMonth(3), startDate = day(9), createdOn = day(0))
+    val after = editor.markDone(rows, day(3))
+    assertTrue(month in after)
+    assertEquals(ON_TIME, after.single { it.dueDate == day(3) }.status)
   }
 
   @Test
@@ -181,10 +215,12 @@ class DayEditorTest {
         RepeatRule.AfterCompletion(RepeatRule.Period.MONTH),
         RepeatRule.TimesPerWeek(1),
         RepeatRule.TimesPerWeek(3),
+        RepeatRule.TimesPerMonth(1),
+        RepeatRule.TimesPerMonth(6),
       )
     repeat(1000) { seed ->
       val random = Random(seed)
-      val today = day(random.nextInt(20))
+      val today = day(random.nextInt(40))
       val task = Task(rules.random(random), today)
       repeat(15) {
         val date = today.minusDays(random.nextLong(1, 4))
@@ -192,7 +228,7 @@ class DayEditorTest {
         task.edit { if (done) markDone(it, date) else markNotDone(it, date) }
 
         val label = "seed $seed, ${task.rule}, today $today, $date done=$done: ${task.summary()}"
-        val cell = RecentDays.cells(task.rows, day0, today, weekly = task.rule is RepeatRule.TimesPerWeek).single { it.date == date }
+        val cell = RecentDays.cells(task.rows, day0, today, anyDay = task.rule is RepeatRule.TimesPerSpan).single { it.date == date }
         assertEquals(label, done, cell.state == DayState.Done)
         val open = task.rows.single { it.status == OPEN }
         assertTrue(label, task.rule.nextDueAfter(open.dueDate) > today)

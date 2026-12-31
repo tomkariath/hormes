@@ -62,6 +62,7 @@
     <string name="field_start_date">Starts</string>
     <string name="field_times_per_day">Times a day</string>
     <string name="field_times_per_week">Days a week (1 to 7, Sunday to Saturday)</string>
+    <string name="field_times_per_month">Days a month (1 to 31)</string>
     <string name="field_every_n_days">Repeat every (days)</string>
     <string name="field_every_n_months">Repeat every (months)</string>
     <string name="field_month">Month</string>
@@ -73,6 +74,7 @@
     <string name="repeat_daily">Every day</string>
     <string name="repeat_times_per_day">Several times a day</string>
     <string name="repeat_times_per_week">Several times a week</string>
+    <string name="repeat_times_per_month">Several times a month</string>
     <string name="repeat_weekdays">Every week</string>
     <string name="repeat_every_n_days">Every few days</string>
     <string name="repeat_monthly">Every month</string>
@@ -85,6 +87,10 @@
     <plurals name="rule_times_per_week">
         <item quantity="one">%1$d time a week</item>
         <item quantity="other">%1$d times a week</item>
+    </plurals>
+    <plurals name="rule_times_per_month">
+        <item quantity="one">%1$d time a month</item>
+        <item quantity="other">%1$d times a month</item>
     </plurals>
     <string name="rule_one_weekday">Every %1$s</string>
     <plurals name="rule_every_n_days">
@@ -110,6 +116,7 @@
     <string name="nothing_due">nothing due</string>
     <string name="score">Score: %1$d%%</string>
     <string name="week_count">This week: %1$d of %2$d</string>
+    <string name="month_count">This month: %1$d of %2$d</string>
     <string name="counter">%1$d/%2$d</string>
     <string name="counter_description">%1$s, done: %2$d of %3$d</string>
     <string name="mark_done">Mark done</string>

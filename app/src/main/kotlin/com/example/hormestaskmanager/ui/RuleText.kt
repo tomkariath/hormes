@@ -19,6 +19,8 @@ fun ruleText(rule: RepeatRule): String {
       pluralStringResource(R.plurals.rule_times_per_day, rule.times, rule.times)
     is RepeatRule.TimesPerWeek ->
       pluralStringResource(R.plurals.rule_times_per_week, rule.times, rule.times)
+    is RepeatRule.TimesPerMonth ->
+      pluralStringResource(R.plurals.rule_times_per_month, rule.times, rule.times)
     is RepeatRule.Weekdays ->
       if (rule.days.size == 1) {
         val day = rule.days.single().getDisplayName(TextStyle.FULL, locale)

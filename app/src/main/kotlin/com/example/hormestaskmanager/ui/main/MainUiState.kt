@@ -121,7 +121,7 @@ private fun goodToDoState(tasks: List<TaskWithHistory>, today: LocalDate): GoodT
       .partition { (task, item) ->
         item.done ||
           (item.entry.dueDate > today && task.wasDoneLastTime()) ||
-          (item.entry.isWeekly && item.entry.doneCount >= item.entry.requiredCount)
+          (item.entry.hasSpan && item.entry.doneCount >= item.entry.requiredCount)
       }
   // Sorting is stable, so items that are due keep their order by score.
   return GoodToDoState(
@@ -156,7 +156,7 @@ internal fun TaskWithHistory.toRoutineItem(today: LocalDate): RoutineItem? {
         createdOn = task.createdOn,
         today = today,
         timesPerDay = (rule as? RepeatRule.TimesPerDay)?.times ?: 1,
-        weekly = rule is RepeatRule.TimesPerWeek,
+        anyDay = rule is RepeatRule.TimesPerSpan,
       ),
     nextDue = open?.nextDue(today),
     done = entry.isDoneFor(today),

@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import com.example.hormestaskmanager.MainActivity
 import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.data.TaskRepository
+import com.example.hormestaskmanager.domain.Span
 import com.example.hormestaskmanager.domain.TaskWithHistory
 import com.example.hormestaskmanager.domain.needsReminder
 import com.example.hormestaskmanager.domain.nextReminderAt
@@ -117,9 +118,13 @@ class Reminders(
       )
     val open = item.open
     val text =
-      if (open != null && (open.requiredCount > 1 || open.isWeekly)) {
+      if (open != null && (open.requiredCount > 1 || open.hasSpan)) {
         context.getString(
-          if (open.isWeekly) R.string.week_count else R.string.reminder_count,
+          when (open.span) {
+            Span.WEEK -> R.string.week_count
+            Span.MONTH -> R.string.month_count
+            null -> R.string.reminder_count
+          },
           open.doneCount,
           open.requiredCount,
         )

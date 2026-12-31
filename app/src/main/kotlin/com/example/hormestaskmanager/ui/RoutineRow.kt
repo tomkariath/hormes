@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.DayCell
 import com.example.hormestaskmanager.domain.DayState
+import com.example.hormestaskmanager.domain.Span
 import com.example.hormestaskmanager.ui.main.RoutineItem
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -88,7 +89,7 @@ fun RoutineRow(
         overflow = TextOverflow.Ellipsis,
       )
       // How it repeats is only shown when opened.
-      weekCountText(item, today)?.let {
+      spanCountText(item, today)?.let {
         Text(
           text = it,
           style = MaterialTheme.typography.bodySmall,
@@ -128,12 +129,13 @@ private fun Modifier.scoreFill(score: Double?): Modifier {
   }
 }
 
-/** How far this week is, for X times a week. Null for every other task. */
+/** How far this week or month is, for X times in one. Null for every other task. */
 @Composable
-internal fun weekCountText(item: RoutineItem, today: LocalDate): String? {
+internal fun spanCountText(item: RoutineItem, today: LocalDate): String? {
   val entry = item.entry
-  if (!entry.isWeekOf(today)) return null
-  return stringResource(R.string.week_count, entry.doneCount, entry.requiredCount)
+  if (!entry.spans(today)) return null
+  val text = if (entry.span == Span.MONTH) R.string.month_count else R.string.week_count
+  return stringResource(text, entry.doneCount, entry.requiredCount)
 }
 
 /**

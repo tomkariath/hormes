@@ -170,12 +170,30 @@ class TaskRepositoryTest {
     clock.date = day(1)
     assertFalse(repository.undoComplete(id))
     assertTrue(repository.complete(id))
-    assertEquals(listOf(day(0), day(1)), task(id).open!!.weekDates())
+    assertEquals(listOf(day(0), day(1)), task(id).open!!.doneOn.sorted())
     assertTrue(repository.undoComplete(id))
-    assertEquals(listOf(day(0)), task(id).open!!.weekDates())
+    assertEquals(listOf(day(0)), task(id).open!!.doneOn.sorted())
     clock.date = day(6)
     repository.reconcileAll()
     assertEquals(listOf(day(0) to OccurrenceStatus.CLOSED, day(6) to OPEN), history(id))
+  }
+
+  @Test
+  fun timesPerMonth_countsADayOnce_undoes_andTakesPastDays() = runBlocking {
+    val id = repository.create(routine(RepeatRule.TimesPerMonth(2)))
+    assertTrue(repository.complete(id))
+    assertFalse(repository.complete(id))
+    clock.date = LocalDate.parse("2027-01-31")
+    assertTrue(repository.complete(id))
+    assertEquals(listOf(day(0), clock.date), task(id).open!!.doneOn.sorted())
+    assertTrue(repository.undoComplete(id))
+    val edited = repository.setDayDone(id, day(26), true)!!
+    assertEquals(listOf(day(0), day(26)), task(id).open!!.doneOn.sorted())
+    repository.restore(edited)
+    assertEquals(listOf(day(0)), task(id).open!!.doneOn.sorted())
+    clock.date = LocalDate.parse("2027-02-01")
+    repository.reconcileAll()
+    assertEquals(listOf(day(0) to OccurrenceStatus.CLOSED, day(28) to OPEN), history(id))
   }
 
   @Test
@@ -186,7 +204,7 @@ class TaskRepositoryTest {
     assertEquals(listOf(day(0) to ON_TIME, day(1) to OPEN), history(id))
     assertTrue(repository.undoComplete(id))
     assertEquals(listOf(day(0) to OPEN), history(id))
-    assertTrue(task(id).open!!.isWeekly)
+    assertTrue(task(id).open!!.hasSpan)
   }
 
   @Test

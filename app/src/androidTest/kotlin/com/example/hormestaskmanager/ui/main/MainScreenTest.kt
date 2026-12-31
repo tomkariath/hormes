@@ -460,6 +460,28 @@ class MainScreenTest {
   }
 
   @Test
+  fun timesPerMonth_countsTheDaysOfThisMonth() {
+    // A month that starts late can't ask for more days than are left.
+    val today = LocalDate.now(clock)
+    val target = minOf(2, today.lengthOfMonth() - today.dayOfMonth + 1)
+    waitForText("Nothing due today")
+    rule.onNodeWithContentDescription("Add task").performClick()
+    rule.onNodeWithText("Title").performTextInput("Hike")
+    rule.onNodeWithText("Every day").performClick()
+    rule.onNodeWithText("Several times a month").performClick()
+    rule.onNodeWithText("Save").performScrollTo().performClick()
+    waitForText("This month: 0 of $target")
+    rule.onNodeWithText("Hike").performTouchInput { longClick() }
+    waitForText("Done today (1)")
+    rule.onNodeWithText("Done today (1)").performClick()
+    waitForText("This month: 1 of $target")
+    rule.onNodeWithText("Hike").performClick()
+    waitForText("2 times a month")
+    rule.onNodeWithText("Undo today").performClick()
+    waitForText("This month: 0 of $target")
+  }
+
+  @Test
   fun overdueTasks_haveNoSubtitle_butSayItToAScreenReader() {
     val today = LocalDate.now(clock)
     runBlocking {

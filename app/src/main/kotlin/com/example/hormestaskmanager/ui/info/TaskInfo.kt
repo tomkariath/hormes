@@ -42,7 +42,7 @@ data class TaskInfo(
           today = today,
           timesPerDay = (rule as? RepeatRule.TimesPerDay)?.times ?: 1,
           dates = past,
-          weekly = rule is RepeatRule.TimesPerWeek,
+          anyDay = rule is RepeatRule.TimesPerSpan,
         )
         .filter { it.date >= createdOn || it.state !in listOf(DayState.Missed, DayState.NotDue) }
         .associateBy { it.date }

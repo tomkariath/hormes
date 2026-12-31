@@ -6,7 +6,7 @@ import java.time.LocalTime
 /**
  * The first time after [now] that the task should remind the user, or null if there is none. It
  * reminds once per due date, at the reminder time, and not if that entry is already done. X times a
- * week has no due dates within the week, so it reminds on each day that it shows on Today.
+ * week or month has no due dates of its own, so it reminds on each day that it shows on Today.
  */
 fun TaskWithHistory.nextReminderAt(now: LocalDateTime): LocalDateTime? {
   val time = task.reminderMinute?.let { LocalTime.of(it / 60, it % 60) } ?: return null
@@ -16,8 +16,8 @@ fun TaskWithHistory.nextReminderAt(now: LocalDateTime): LocalDateTime? {
     return task.dueDate?.atTime(time)?.takeIf { it > now }
   }
   val open = open ?: return null
-  if (open.isWeekly) {
-    // Every day until the full count is reached, then again from the next week.
+  if (open.hasSpan) {
+    // Every day until the full count is reached, then again from the next week or month.
     val full = open.doneCount >= open.requiredCount
     return generateSequence(maxOf(now.toLocalDate(), open.dueDate)) { it.plusDays(1) }
       .first { it.atTime(time) > now && (it > open.lastDay || (!full && !open.isDoneOn(it))) }

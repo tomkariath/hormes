@@ -4,6 +4,7 @@ import com.example.hormestaskmanager.domain.Occurrence
 import com.example.hormestaskmanager.domain.OccurrenceStatus.MISSED
 import com.example.hormestaskmanager.domain.OccurrenceStatus.ON_TIME
 import com.example.hormestaskmanager.domain.RepeatRule
+import com.example.hormestaskmanager.domain.Span
 import com.example.hormestaskmanager.domain.Schedule
 import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.domain.TaskKind
@@ -80,7 +81,7 @@ class MainUiStateTest {
   @Test
   fun timesPerWeek_isDoneForTheDay_andStaysAwayOnceFull() {
     // Today is a Wednesday.
-    val none = Occurrence(today.minusDays(3), requiredCount = 2, weekDays = emptySet())
+    val none = Occurrence(today.minusDays(3), requiredCount = 2, span = Span.WEEK)
     fun gym(entry: Occurrence) =
       mainUiState(listOf(routine(1, "Gym", entry, rule = RepeatRule.TimesPerWeek(2))), today)
     assertEquals(1, gym(none.withDay(today.minusDays(1), true)).todayRoutines.size)

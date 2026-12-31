@@ -20,7 +20,7 @@ abstract class HormesDatabase : RoomDatabase() {
   abstract fun taskDao(): TaskDao
 
   companion object {
-    const val VERSION = 4
+    const val VERSION = 5
     const val NAME = "hormes.db"
 
     /**
@@ -53,8 +53,16 @@ abstract class HormesDatabase : RoomDatabase() {
         }
       }
 
+    /** For X times a month. Every existing entry keeps its values, and the new column is empty. */
+    val MIGRATION_4_5 =
+      object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("ALTER TABLE occurrences ADD COLUMN doneMonthDays INTEGER")
+        }
+      }
+
     /** What the app needs to open a database of any earlier version. */
-    val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+    val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
   }
 }
 

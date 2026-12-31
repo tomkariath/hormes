@@ -21,19 +21,25 @@ class DayEditor(
    */
   fun markDone(occurrences: List<Occurrence>, date: LocalDate): List<Occurrence> {
     if (occurrences.any { it.isDoneOn(date) }) return occurrences
-    val own = occurrences.firstOrNull { it.dueDate == date && !it.isWeekly }
-    if (own == null) markWeek(occurrences, date)?.let { return it }
+    val own = occurrences.firstOrNull { it.dueDate == date && !it.hasSpan }
+    if (own == null) markInSpan(occurrences, date)?.let { return it }
     val earlier =
       occurrences
         .filter { it.dueDate < date }
         .maxByOrNull { it.dueDate }
         ?.takeIf {
           it.requiredCount == 1 &&
-            !it.isWeekly &&
+            !it.hasSpan &&
             (it.status == OccurrenceStatus.OPEN || it.status == OccurrenceStatus.MISSED)
         }
     val replaced = own ?: earlier
-    if (replaced == null && rule is RepeatRule.TimesPerWeek) return occurrences + extraWeek(date)
+    if (replaced == null && rule is RepeatRule.TimesPerSpan) {
+      val end = rule.span.lastDay(date)
+      // If the task repeated in another way in that week or month, this is only an extra completion.
+      if (occurrences.none { rule.span.lastDay(it.dueDate) == end }) {
+        return occurrences + extraSpan(rule.span, date)
+      }
+    }
     val done =
       (replaced ?: Occurrence(date)).copy(
         status = if (replaced == null || own != null) OccurrenceStatus.ON_TIME else OccurrenceStatus.LATE,
@@ -52,32 +58,35 @@ class DayEditor(
   }
 
   /**
-   * Adds [date] to its times-per-week entry. If that week's entry only starts later, because the task
-   * was added during the week, it is extended back to [date]. Null if there is no such entry.
+   * Adds [date] to the entry of its week or month. If that entry only starts later, because the task was
+   * added in the meantime, it is extended back to [date]. Null if there is no such entry.
    */
-  private fun markWeek(occurrences: List<Occurrence>, date: LocalDate): List<Occurrence>? {
-    val weeks = occurrences.filter { it.isWeekly }
-    val week =
-      weeks.filter { it.isWeekOf(date) }.maxByOrNull { it.dueDate }
-        ?: weeks
-          .filter { rule is RepeatRule.TimesPerWeek && date < it.dueDate }
-          .minByOrNull { it.dueDate }
-          ?.takeIf { it.lastDay == date.endOfWeek() }
+  private fun markInSpan(occurrences: List<Occurrence>, date: LocalDate): List<Occurrence>? {
+    // Only the latest entry, because a week or month ends early if the rule is changed.
+    val current = occurrences.filter { it.dueDate <= date }.maxByOrNull { it.dueDate }
+    val next = occurrences.filter { it.dueDate > date }.minByOrNull { it.dueDate }
+    val entry =
+      current?.takeIf { it.spans(date) }
+        ?: next?.takeIf {
+          rule is RepeatRule.TimesPerSpan &&
+            it.span == rule.span &&
+            it.lastDay == rule.span.lastDay(date)
+        }
         ?: return null
-    val done = week.copy(dueDate = minOf(week.dueDate, date)).withDay(date, true)
-    val status = if (week.status == OccurrenceStatus.OPEN) week.status else OccurrenceStatus.CLOSED
-    return occurrences - week + done.copy(status = status)
+    val done = entry.copy(dueDate = minOf(entry.dueDate, date)).withDay(date, true)
+    val status = if (entry.status == OccurrenceStatus.OPEN) entry.status else OccurrenceStatus.CLOSED
+    return occurrences - entry + done.copy(status = status)
   }
 
-  /** A week from before the task was added. It asks for no more than the one day. */
-  private fun extraWeek(date: LocalDate) =
-    Occurrence(date, OccurrenceStatus.CLOSED, doneCount = 1, weekDays = setOf(date.dayOfWeek))
+  /** A week or month from before the task was added. It asks for no more than the one day. */
+  private fun extraSpan(span: Span, date: LocalDate) =
+    Occurrence(date, OccurrenceStatus.CLOSED, doneCount = 1, span = span, doneOn = setOf(date))
 
-  private fun unmarkWeek(week: Occurrence, date: LocalDate): Occurrence? {
-    val changed = week.withDay(date, false)
+  private fun unmarkInSpan(entry: Occurrence, date: LocalDate): Occurrence? {
+    val changed = entry.withDay(date, false)
     return when {
-      week.status == OccurrenceStatus.OPEN || changed.doneCount > 0 -> changed
-      week.lastDay < createdOn -> null
+      entry.status == OccurrenceStatus.OPEN || changed.doneCount > 0 -> changed
+      entry.lastDay < createdOn -> null
       else -> changed.copy(status = OccurrenceStatus.MISSED)
     }
   }
@@ -89,7 +98,7 @@ class DayEditor(
       .fold(occurrences) { rows, entry ->
         val others = rows - entry
         when {
-          entry.isWeekly -> others + listOfNotNull(unmarkWeek(entry, date))
+          entry.hasSpan -> others + listOfNotNull(unmarkInSpan(entry, date))
           entry.dueDate == date && !wasDue(others, date) -> others.withoutOutdatedOpen(date)
           canReopen(others, entry) ->
             others.filter { it.status != OccurrenceStatus.OPEN } +
@@ -103,8 +112,8 @@ class DayEditor(
   /** Sets the count of a times-per-day task on [date]. */
   fun setCount(occurrences: List<Occurrence>, date: LocalDate, count: Int): List<Occurrence> {
     require(count >= 0) { "count must not be negative, was $count" }
-    // A week has days, not a count for one day.
-    if (occurrences.any { it.isWeekly && it.dueDate == date }) return occurrences
+    // A week or month has days, not a count for one day.
+    if (occurrences.any { it.hasSpan && it.dueDate == date }) return occurrences
     val own = occurrences.firstOrNull { it.dueDate == date }
     val others = occurrences.filter { it.dueDate != date }
     if (count == 0 && (own == null || date < createdOn)) return others
@@ -135,7 +144,7 @@ class DayEditor(
 
   /** The latest entry becomes due again, and the reconciler decides if it is overdue or missed. */
   private fun canReopen(others: List<Occurrence>, entry: Occurrence): Boolean =
-    rule !is RepeatRule.TimesPerWeek &&
+    rule !is RepeatRule.TimesPerSpan &&
       entry.dueDate >= startDate &&
       others.none { it.status != OccurrenceStatus.OPEN && it.dueDate > entry.dueDate } &&
       others.none { it.status == OccurrenceStatus.OPEN && it.doneCount > 0 }

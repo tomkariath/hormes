@@ -49,7 +49,7 @@ class ReconcilerTest {
       val entry = open
       val done =
         if (rule is RepeatRule.TimesPerDay) entry.copy(doneCount = entry.doneCount + 1)
-        else if (entry.isWeekly) entry.withDay(today, true)
+        else if (entry.hasSpan) entry.withDay(today, true)
         else
           entry.copy(
             status = if (today <= entry.dueDate) ON_TIME else LATE,
@@ -235,7 +235,7 @@ class ReconcilerTest {
     // Day 0 is a Monday, so the first week has 6 days, and day 6 is a Sunday.
     val task = Task(RepeatRule.TimesPerWeek(3))
     listOf(0, 2, 2, 4).forEach { task.complete(day(it)) }
-    assertEquals(listOf(day(0), day(2), day(4)), task.open.weekDates())
+    assertEquals(listOf(day(0), day(2), day(4)), task.open.doneOn.sorted())
     task.complete(day(7))
     task.reconcile(day(20))
     assertEquals(
@@ -264,17 +264,57 @@ class ReconcilerTest {
     assertEquals(daily, task.rows.filter { it.status != OPEN })
     task.complete(day(3))
     task.edit(RepeatRule.TimesPerWeek(2), day(3))
-    assertEquals(listOf(day(3)), task.open.weekDates())
+    assertEquals(listOf(day(3)), task.open.doneOn.sorted())
     assertEquals(2, task.open.requiredCount)
 
     // The week ends early, and the day that was done is not due again.
     task.edit(RepeatRule.Daily, day(3))
-    assertEquals(daily, task.rows.filter { it.status != OPEN && !it.isWeekly })
-    val week = task.rows.single { it.isWeekly }
+    assertEquals(daily, task.rows.filter { it.status != OPEN && !it.hasSpan })
+    val week = task.rows.single { it.hasSpan }
     assertEquals(CLOSED, week.status)
-    assertEquals(listOf(day(3)), week.weekDates())
+    assertEquals(listOf(day(3)), week.doneOn.sorted())
     assertEquals(1.0, week.doneFraction, 0.0)
     assertEquals(day(4), task.open.dueDate)
+  }
+
+  @Test
+  fun timesPerMonth_hasOneEntryPerMonth() {
+    // Day 0 is January 4, and day 28 is February 1.
+    val task = Task(RepeatRule.TimesPerMonth(3))
+    listOf(0, 9, 9, 27).forEach { task.complete(day(it)) }
+    assertEquals(listOf(day(0), day(9), day(27)), task.open.doneOn.sorted())
+    task.complete(day(28))
+    task.reconcile(LocalDate.parse("2027-04-01"))
+    assertEquals(
+      listOf("2027-01-04" to CLOSED, "2027-02-01" to CLOSED, "2027-03-01" to MISSED, "2027-04-01" to OPEN),
+      task.summary().map { it.first.toString() to it.second },
+    )
+    assertEquals(listOf(3, 1, 0, 0), task.rows.sortedBy { it.dueDate }.map { it.doneCount })
+  }
+
+  @Test
+  fun timesPerMonth_asksForNoMoreDaysThanTheMonthHasLeft() {
+    val task = Task(RepeatRule.TimesPerMonth(31), start = day(25))
+    task.reconcile(day(25))
+    assertEquals(3, task.open.requiredCount)
+    task.reconcile(day(28))
+    assertEquals(28, task.open.requiredCount)
+    task.reconcile(LocalDate.parse("2027-03-01"))
+    assertEquals(31, task.open.requiredCount)
+  }
+
+  @Test
+  fun changingFromAWeekToAMonth_keepsTheWeek() {
+    val task = Task(RepeatRule.TimesPerWeek(3))
+    task.complete(day(1))
+    task.edit(RepeatRule.TimesPerMonth(5), day(2))
+    assertEquals(listOf(day(0) to CLOSED, day(2) to OPEN), task.summary())
+    assertEquals(Span.MONTH, task.open.span)
+    task.complete(day(2))
+    // A new target keeps the month and what was done in it.
+    task.edit(RepeatRule.TimesPerMonth(8), day(3))
+    assertEquals(listOf(day(2)), task.open.doneOn.sorted())
+    assertEquals(8, task.open.requiredCount)
   }
 
   @Test
@@ -300,8 +340,8 @@ class ReconcilerTest {
             // Changing how a task repeats never changes what is already finished.
             val finished = before.filter { it.status != OPEN }
             assertEquals("seed $seed", finished, task.rows.filter { it in finished })
-            val weekDates = before.flatMap { it.weekDates() }
-            assertTrue("seed $seed", task.rows.flatMap { it.weekDates() }.containsAll(weekDates))
+            val weekDates = before.flatMap { it.doneOn.sorted() }
+            assertTrue("seed $seed", task.rows.flatMap { it.doneOn.sorted() }.containsAll(weekDates))
           }
           1,
           2 -> {
@@ -327,13 +367,15 @@ class ReconcilerTest {
   }
 
   private fun randomRule(random: Random, anchor: LocalDate): RepeatRule =
-    when (random.nextInt(11)) {
+    when (random.nextInt(13)) {
       0 -> RepeatRule.Daily
       1 -> RepeatRule.TimesPerDay(random.nextInt(1, 5))
       2 -> RepeatRule.Weekdays(DayOfWeek.entries.shuffled(random).take(random.nextInt(1, 8)).toSet())
       3 -> RepeatRule.Weekdays(setOf(DayOfWeek.entries.random(random)))
       9,
       10 -> RepeatRule.TimesPerWeek(random.nextInt(1, 8))
+      11,
+      12 -> RepeatRule.TimesPerMonth(random.nextInt(1, 32))
       8 -> RepeatRule.AfterCompletion(RepeatRule.Period.entries.random(random))
       4 -> RepeatRule.EveryNDays(random.nextInt(1, 30))
       5 -> RepeatRule.Monthly(random.nextInt(1, 32))

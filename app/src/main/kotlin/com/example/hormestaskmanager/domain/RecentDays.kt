@@ -41,8 +41,8 @@ object RecentDays {
    * was added. A completion counts on the day it was made, so a task due on Monday and done on
    * Wednesday is missed on Monday and done on Wednesday.
    *
-   * No single day of a times-per-week entry is due, so its days are either done or not due, and today
-   * is pending until the full count is reached. [weekly] is whether that is the current rule.
+   * No single day of an X-times-a-week or X-times-a-month entry is due, so its days are either done or not due, and today
+   * is pending until the full count is reached. [anyDay] is whether the current rule is like that.
    */
   fun cells(
     occurrences: List<Occurrence>,
@@ -50,14 +50,14 @@ object RecentDays {
     today: LocalDate,
     timesPerDay: Int = 1,
     dates: List<LocalDate> = dates(today),
-    weekly: Boolean = false,
+    anyDay: Boolean = false,
   ): List<DayCell> {
-    val (weeks, single) = occurrences.partition { it.isWeekly }
+    val (spans, single) = occurrences.partition { it.hasSpan }
     val byDueDate = single.associateBy { it.dueDate }
     val open = occurrences.firstOrNull { it.status == OccurrenceStatus.OPEN }
     return dates.map { date ->
       val due = byDueDate[date]
-      val inWeek = weekly || weeks.any { it.isWeekOf(date) }
+      val inSpan = anyDay || spans.any { it.spans(date) }
       val state =
         when {
           occurrences.any { it.isDoneOn(date) } -> DayState.Done
@@ -65,11 +65,11 @@ object RecentDays {
             DayState.Partial(due.doneCount, due.requiredCount)
           date == today && open != null && open.isInToday(today) -> DayState.Pending
           due != null -> DayState.Missed
-          inWeek -> DayState.NotDue
+          inSpan -> DayState.NotDue
           date < createdOn && date < today -> DayState.Missed
           else -> DayState.NotDue
         }
-      DayCell(date, state, due?.doneCount ?: 0, due?.requiredCount ?: if (inWeek) 1 else timesPerDay)
+      DayCell(date, state, due?.doneCount ?: 0, due?.requiredCount ?: if (inSpan) 1 else timesPerDay)
     }
   }
 }

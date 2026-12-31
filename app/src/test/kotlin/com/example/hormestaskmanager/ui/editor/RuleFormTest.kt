@@ -20,6 +20,7 @@ class RuleFormTest {
         RepeatRule.Daily,
         RepeatRule.TimesPerDay(3),
         RepeatRule.TimesPerWeek(3),
+        RepeatRule.TimesPerMonth(31),
         RepeatRule.Weekdays(setOf(DayOfWeek.MONDAY, DayOfWeek.FRIDAY)),
         RepeatRule.EveryNDays(10),
         RepeatRule.Monthly(31),
@@ -69,6 +70,7 @@ class RuleFormTest {
     }
     assertNull(rule(RepeatOption.TIMES_PER_WEEK) { copy(count = "0") })
     assertNull(rule(RepeatOption.TIMES_PER_WEEK) { copy(count = "8") })
+    assertNull(rule(RepeatOption.TIMES_PER_MONTH) { copy(count = "32") })
     for (day in listOf("0", "32")) {
       assertNull(rule(RepeatOption.MONTHLY) { copy(dayOfMonth = day) })
     }

@@ -10,6 +10,7 @@ enum class RepeatOption {
   DAILY,
   TIMES_PER_DAY,
   TIMES_PER_WEEK,
+  TIMES_PER_MONTH,
   WEEKDAYS,
   EVERY_N_DAYS,
   MONTHLY,
@@ -23,7 +24,7 @@ enum class RepeatOption {
  */
 data class RuleForm(
   val option: RepeatOption,
-  /** The X in X times a day, X times a week, every X days and every X months, as typed. */
+  /** The X in X times a day, X times a week or month, every X days and every X months, as typed. */
   val count: String,
   /** Empty means no fixed day. */
   val weekdays: Set<DayOfWeek>,
@@ -35,7 +36,12 @@ data class RuleForm(
 
   /** The highest [count] that [option] takes. */
   val maxCount: Int
-    get() = if (option == RepeatOption.TIMES_PER_WEEK) RepeatRule.TimesPerWeek.MAX else MAX_COUNT
+    get() =
+      when (option) {
+        RepeatOption.TIMES_PER_WEEK -> RepeatRule.TimesPerWeek.MAX
+        RepeatOption.TIMES_PER_MONTH -> RepeatRule.TimesPerMonth.MAX
+        else -> MAX_COUNT
+      }
 
   /** The rule, or null if something is missing or out of range. */
   fun toRule(startDate: LocalDate): RepeatRule? {
@@ -45,6 +51,7 @@ data class RuleForm(
       RepeatOption.DAILY -> RepeatRule.Daily
       RepeatOption.TIMES_PER_DAY -> x?.let { RepeatRule.TimesPerDay(it) }
       RepeatOption.TIMES_PER_WEEK -> x?.let { RepeatRule.TimesPerWeek(it) }
+      RepeatOption.TIMES_PER_MONTH -> x?.let { RepeatRule.TimesPerMonth(it) }
       RepeatOption.WEEKDAYS ->
         if (weekdays.isEmpty()) RepeatRule.AfterCompletion(RepeatRule.Period.WEEK)
         else RepeatRule.Weekdays(weekdays)
@@ -84,6 +91,8 @@ data class RuleForm(
           base.copy(option = RepeatOption.TIMES_PER_DAY, count = rule.times.toString())
         is RepeatRule.TimesPerWeek ->
           base.copy(option = RepeatOption.TIMES_PER_WEEK, count = rule.times.toString())
+        is RepeatRule.TimesPerMonth ->
+          base.copy(option = RepeatOption.TIMES_PER_MONTH, count = rule.times.toString())
         is RepeatRule.Weekdays -> base.copy(option = RepeatOption.WEEKDAYS, weekdays = rule.days)
         is RepeatRule.EveryNDays ->
           base.copy(option = RepeatOption.EVERY_N_DAYS, count = rule.days.toString())

@@ -6,12 +6,12 @@ import java.time.LocalDate
 data class TaskStats(
   /** From 0.0 to 1.0, or null for a new task. See [ScoreCalculator]. */
   val score: Double?,
-  /** How many of the latest due dates in a row were done. Weeks, for X times a week. */
+  /** How many of the latest due dates in a row were done. Weeks or months, for X times in one. */
   val currentStreak: Int,
   val bestStreak: Int,
   /** Every completion. An X-times-a-day task can have several on one day. */
   val timesDone: Int,
-  /** Due dates, or weeks, in which nothing was done. */
+  /** Due dates, or weeks or months, in which nothing was done. */
   val timesMissed: Int,
 ) {
   companion object {
