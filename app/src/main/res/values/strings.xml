@@ -144,4 +144,24 @@
     <string name="move_down">Move down</string>
     <string name="count_less">One less</string>
     <string name="count_more">One more</string>
+
+    <string name="more_options">More options</string>
+    <string name="back_up_now">Back up now</string>
+    <string name="restore_backup">Restore backup</string>
+    <plurals name="backed_up">
+        <item quantity="one">Backed up %1$d task</item>
+        <item quantity="other">Backed up %1$d tasks</item>
+    </plurals>
+    <string name="backup_failed">Backup failed. Try saving it somewhere else.</string>
+    <string name="restore_title">Replace all tasks?</string>
+    <plurals name="restore_text">
+        <item quantity="one">This backup has %1$d task. It replaces every task and all history now in the app. This can’t be undone.</item>
+        <item quantity="other">This backup has %1$d tasks. They replace every task and all history now in the app. This can’t be undone.</item>
+    </plurals>
+    <string name="restore_confirm">Replace</string>
+    <plurals name="restored">
+        <item quantity="one">Restored %1$d task</item>
+        <item quantity="other">Restored %1$d tasks</item>
+    </plurals>
+    <string name="restore_failed">Couldn’t restore. The file isn’t a Hormes backup, or it’s from a newer version. Your tasks are unchanged.</string>
 </resources>

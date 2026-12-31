@@ -1,5 +1,7 @@
 package com.example.hormestaskmanager.ui.main
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,7 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -21,6 +26,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +38,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.Lifecycle
@@ -78,6 +86,9 @@ private const val NEW_ONE_TIME = 0L
 private const val NEW_IN_TODAY = -1L
 private const val NEW_GOOD_TO_DO = -2L
 
+/** Not a more exact type, so that file apps keep the name as it is. */
+private const val BACKUP_TYPE = "application/octet-stream"
+
 /** Keys for the saved state of each screen. */
 private const val LISTS = "lists"
 private const val SEARCH = "search"
@@ -107,6 +118,16 @@ fun MainScreen(
   // Kept here so that closing search returns to the same page.
   val pagerState = rememberPagerState { MainPage.entries.size }
 
+  val backUp =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_TYPE)) { uri ->
+      uri?.let(viewModel::backUp)
+    }
+  val openBackup =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+      uri?.let(viewModel::openBackup)
+    }
+  val pendingRestore by viewModel.pendingRestore.collectAsStateWithLifecycle()
+
   val lifecycleOwner = LocalLifecycleOwner.current
   LaunchedEffect(viewModel, lifecycleOwner) {
     lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.followDate() }
@@ -123,6 +144,9 @@ fun MainScreen(
   val pageTitles = MainPage.entries.map { stringResource(it.title) }
   val nextDueMessage = stringResource(R.string.saved_next_due)
   val dateFormatter = formatter("EEEdMMMyyyy")
+  val backupFailedMessage = stringResource(R.string.backup_failed)
+  val restoreFailedMessage = stringResource(R.string.restore_failed)
+  val resources = LocalResources.current
   LaunchedEffect(viewModel) {
     // A new message replaces the current one, so quick long presses don't queue up.
     viewModel.messages.collectLatest { message ->
@@ -156,6 +180,17 @@ fun MainScreen(
           snackbarHostState.showSnackbar(savedInMessage.format(pageTitles[message.page.ordinal]))
         is MainMessage.NextDue ->
           snackbarHostState.showSnackbar(nextDueMessage.format(dateFormatter.format(message.date)))
+        is MainMessage.BackedUp ->
+          snackbarHostState.showSnackbar(
+            resources.getQuantityString(R.plurals.backed_up, message.tasks, message.tasks)
+          )
+        is MainMessage.BackupFailed -> snackbarHostState.showSnackbar(backupFailedMessage)
+        is MainMessage.Restored ->
+          snackbarHostState.showSnackbar(
+            resources.getQuantityString(R.plurals.restored, message.tasks, message.tasks)
+          )
+        is MainMessage.RestoreFailed ->
+          snackbarHostState.showSnackbar(restoreFailedMessage, duration = SnackbarDuration.Long)
       }
     }
   }
@@ -228,10 +263,21 @@ fun MainScreen(
           },
           onSearchClick = { searching = true },
           onProgressClick = { showingProgress = true },
+          onBackUpClick = { backUp.launch("hormes-${LocalDate.now()}.db") },
+          // Any type, because file apps don't agree on the type of a backup.
+          onRestoreClick = { openBackup.launch(arrayOf("*/*")) },
         )
       }
     }
     Sparkles(viewModel.allDone, Modifier.matchParentSize())
+  }
+
+  pendingRestore?.let { backup ->
+    RestoreDialog(
+      tasksInBackup = backup.taskCount,
+      onConfirm = viewModel::confirmRestore,
+      onDismiss = viewModel::cancelRestore,
+    )
   }
 
   countEdit?.let { (item, day) ->
@@ -276,6 +322,48 @@ fun MainScreen(
   }
 }
 
+@Composable
+private fun RestoreDialog(tasksInBackup: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.restore_title)) },
+    text = { Text(pluralStringResource(R.plurals.restore_text, tasksInBackup, tasksInBackup)) },
+    confirmButton = {
+      TextButton(onClick = onConfirm) { Text(stringResource(R.string.restore_confirm)) }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+    },
+  )
+}
+
+/** The menu in the title bar. */
+@Composable
+private fun MoreMenu(onBackUpClick: () -> Unit, onRestoreClick: () -> Unit) {
+  var open by remember { mutableStateOf(false) }
+  Box {
+    IconButton(onClick = { open = true }) {
+      Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
+    }
+    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+      DropdownMenuItem(
+        text = { Text(stringResource(R.string.back_up_now)) },
+        onClick = {
+          open = false
+          onBackUpClick()
+        },
+      )
+      DropdownMenuItem(
+        text = { Text(stringResource(R.string.restore_backup)) },
+        onClick = {
+          open = false
+          onRestoreClick()
+        },
+      )
+    }
+  }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainContent(
@@ -291,6 +379,8 @@ private fun MainContent(
   onAddClick: (MainPage) -> Unit,
   onSearchClick: () -> Unit,
   onProgressClick: () -> Unit,
+  onBackUpClick: () -> Unit,
+  onRestoreClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val pages = MainPage.entries
@@ -306,6 +396,7 @@ private fun MainContent(
             IconButton(onClick = onSearchClick) {
               Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search))
             }
+            MoreMenu(onBackUpClick, onRestoreClick)
           },
           colors =
             TopAppBarDefaults.topAppBarColors(
@@ -386,6 +477,8 @@ private fun MainScreenPreview() {
       onAddClick = {},
       onSearchClick = {},
       onProgressClick = {},
+      onBackUpClick = {},
+      onRestoreClick = {},
     )
   }
 }

@@ -12,7 +12,7 @@ import java.time.LocalDate
 /** Every version change needs a migration and a test in HormesDatabaseTest. */
 @Database(
   entities = [TaskEntity::class, OccurrenceEntity::class],
-  version = 4,
+  version = HormesDatabase.VERSION,
   exportSchema = true,
 )
 @TypeConverters(DateConverters::class)
@@ -20,6 +20,7 @@ abstract class HormesDatabase : RoomDatabase() {
   abstract fun taskDao(): TaskDao
 
   companion object {
+    const val VERSION = 4
     const val NAME = "hormes.db"
 
     /**

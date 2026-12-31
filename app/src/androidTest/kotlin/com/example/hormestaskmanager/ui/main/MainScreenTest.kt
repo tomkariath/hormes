@@ -1,5 +1,6 @@
 package com.example.hormestaskmanager.ui.main
 
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
@@ -26,11 +27,13 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.room.Room
+import com.example.hormestaskmanager.data.Backups
 import com.example.hormestaskmanager.data.TaskRepository
 import com.example.hormestaskmanager.data.db.HormesDatabase
 import com.example.hormestaskmanager.domain.RepeatRule
 import com.example.hormestaskmanager.domain.TaskDraft
 import com.example.hormestaskmanager.domain.TaskKind
+import java.io.File
 import java.time.Clock
 import java.time.DayOfWeek
 import java.time.Duration
@@ -63,7 +66,7 @@ class MainScreenTest {
   fun setup() {
     database = Room.inMemoryDatabaseBuilder(rule.activity, HormesDatabase::class.java).build()
     repository = TaskRepository(database, clock)
-    viewModel = MainViewModel(repository, clock)
+    viewModel = MainViewModel(repository, Backups(rule.activity, repository), clock)
     rule.setContent { MainScreen(viewModel = viewModel) }
   }
 
@@ -77,6 +80,32 @@ class MainScreenTest {
     rule.onNodeWithText("Today").assertExists()
     rule.onNodeWithText("One-time").assertExists()
     rule.onNodeWithText("Good to Do").assertExists()
+  }
+
+  @Test
+  fun restore_asksFirst_thenReplacesTasks() {
+    val file = File(rule.activity.cacheDir, "test-backup.db")
+    try {
+      runBlocking { repository.create(TaskDraft(TaskKind.ONE_TIME, "Old", dueDate = LocalDate.now(clock))) }
+      viewModel.backUp(Uri.fromFile(file))
+      waitForText("Backed up 1 task")
+      runBlocking { repository.create(TaskDraft(TaskKind.ONE_TIME, "New", dueDate = LocalDate.now(clock))) }
+      waitForText("New")
+
+      viewModel.openBackup(Uri.fromFile(file))
+      waitForText("Replace all tasks?")
+      rule.onNodeWithText("Cancel").performClick()
+      rule.onNodeWithText("New").assertExists()
+
+      viewModel.openBackup(Uri.fromFile(file))
+      waitForText("Replace all tasks?")
+      rule.onNodeWithText("Replace").performClick()
+      waitForText("Restored 1 task")
+      rule.waitUntilDoesNotExist(hasText("New"), 5_000)
+      rule.onNodeWithText("Old").assertExists()
+    } finally {
+      file.delete()
+    }
   }
 
   @Test
@@ -338,7 +367,7 @@ class MainScreenTest {
   @Test
   fun allDone_isSentOnlyWhenMarkingATaskDoneFinishesToday() = runBlocking {
     // Not the screen's own view model, because each signal goes to one collector.
-    val viewModel = MainViewModel(repository, clock)
+    val viewModel = MainViewModel(repository, Backups(rule.activity, repository), clock)
     suspend fun signal(wait: Long) = withTimeoutOrNull(wait) { viewModel.allDone.first() }
     val rent =
       repository.create(TaskDraft(TaskKind.ONE_TIME, "Pay rent", dueDate = LocalDate.now(clock)))

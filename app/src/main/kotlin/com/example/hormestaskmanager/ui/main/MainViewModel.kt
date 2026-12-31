@@ -1,11 +1,15 @@
 package com.example.hormestaskmanager.ui.main
 
+import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.hormestaskmanager.HormesApp
+import com.example.hormestaskmanager.data.Backup
+import com.example.hormestaskmanager.data.Backups
 import com.example.hormestaskmanager.data.DeletedTask
 import com.example.hormestaskmanager.data.EditedDay
 import com.example.hormestaskmanager.data.TaskRepository
@@ -17,6 +21,7 @@ import com.example.hormestaskmanager.ui.search.SearchResults
 import com.example.hormestaskmanager.ui.search.searchResults
 import java.time.Clock
 import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -60,6 +65,15 @@ sealed interface MainMessage {
 
   /** A saved task that is on another page than the one the user is on. */
   data class SavedIn(val page: MainPage) : MainMessage
+
+  data class BackedUp(val tasks: Int) : MainMessage
+
+  data object BackupFailed : MainMessage
+
+  data class Restored(val tasks: Int) : MainMessage
+
+  /** The file isn't a backup that this version can read. The tasks are unchanged. */
+  data object RestoreFailed : MainMessage
 }
 
 /** What to say after saving [saved] on [page], or null if the user can see it there. */
@@ -83,8 +97,11 @@ fun savedMessage(saved: TaskWithHistory, page: MainPage, today: LocalDate): Main
   return if (home == page) null else MainMessage.SavedIn(home)
 }
 
-class MainViewModel(private val repository: TaskRepository, private val clock: Clock) :
-  ViewModel() {
+class MainViewModel(
+  private val repository: TaskRepository,
+  private val backups: Backups,
+  private val clock: Clock,
+) : ViewModel() {
 
   private val today = MutableStateFlow(LocalDate.now(clock))
 
@@ -228,11 +245,54 @@ class MainViewModel(private val repository: TaskRepository, private val clock: C
     viewModelScope.launch { repository.restore(task) }
   }
 
+  private val _pendingRestore = MutableStateFlow<Backup?>(null)
+
+  /** A backup that was read and waits for the user to confirm it. */
+  val pendingRestore: StateFlow<Backup?> = _pendingRestore.asStateFlow()
+
+  fun backUp(uri: Uri) =
+    launchOrReport(MainMessage.BackupFailed) {
+      messageChannel.send(MainMessage.BackedUp(backups.save(uri)))
+    }
+
+  /** Reads a backup into [pendingRestore]. Changes nothing yet. */
+  fun openBackup(uri: Uri) =
+    launchOrReport(MainMessage.RestoreFailed) { _pendingRestore.value = backups.read(uri) }
+
+  fun cancelRestore() {
+    _pendingRestore.value = null
+  }
+
+  /** Replaces all tasks with those in [pendingRestore]. */
+  fun confirmRestore() {
+    val backup = _pendingRestore.value ?: return
+    _pendingRestore.value = null
+    refreshToday()
+    launchOrReport(MainMessage.RestoreFailed) {
+      repository.restore(backup)
+      messageChannel.send(MainMessage.Restored(backup.taskCount))
+    }
+  }
+
+  /** The file can be anything and can be anywhere, so any error is possible. */
+  private fun launchOrReport(failure: MainMessage, block: suspend () -> Unit) {
+    viewModelScope.launch {
+      try {
+        block()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Log.w("Backup", failure.toString(), e)
+        messageChannel.send(failure)
+      }
+    }
+  }
+
   companion object {
     val Factory = viewModelFactory {
       initializer {
         val container = (this[APPLICATION_KEY] as HormesApp).container
-        MainViewModel(container.taskRepository, container.clock)
+        MainViewModel(container.taskRepository, container.backups, container.clock)
       }
     }
   }

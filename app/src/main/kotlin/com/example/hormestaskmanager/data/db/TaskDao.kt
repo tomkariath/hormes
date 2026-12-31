@@ -17,6 +17,10 @@ interface TaskDao {
   fun observeAll(): Flow<List<TaskWithOccurrences>>
 
   @Transaction
+  @Query("SELECT * FROM tasks ORDER BY createdAt, id")
+  suspend fun getAll(): List<TaskWithOccurrences>
+
+  @Transaction
   @Query("SELECT * FROM tasks WHERE kind = :kind ORDER BY createdAt, id")
   fun observeByKind(kind: TaskKind): Flow<List<TaskWithOccurrences>>
 
@@ -41,12 +45,17 @@ interface TaskDao {
 
   @Insert suspend fun insert(task: TaskEntity): Long
 
+  @Insert suspend fun insertTasks(tasks: List<TaskEntity>)
+
   @Update suspend fun update(task: TaskEntity)
 
   @Query("UPDATE tasks SET position = :position WHERE id = :id")
   suspend fun setPosition(id: Long, position: Int)
 
   @Delete suspend fun delete(task: TaskEntity)
+
+  /** Also deletes their occurrences. */
+  @Query("DELETE FROM tasks") suspend fun deleteAll()
 
   @Insert suspend fun insert(occurrence: OccurrenceEntity)
 

@@ -2,6 +2,7 @@ package com.example.hormestaskmanager
 
 import android.content.Context
 import androidx.room.Room
+import com.example.hormestaskmanager.data.Backups
 import com.example.hormestaskmanager.data.TaskRepository
 import com.example.hormestaskmanager.data.db.HormesDatabase
 import com.example.hormestaskmanager.reminders.Reminders
@@ -27,6 +28,8 @@ class AppContainer(context: Context, val clock: Clock = SystemClock) {
   }
 
   val taskRepository: TaskRepository by lazy { TaskRepository(database, clock) }
+
+  val backups: Backups by lazy { Backups(context.applicationContext, taskRepository) }
 
   val reminders: Reminders by lazy {
     Reminders(context.applicationContext, taskRepository, clock)

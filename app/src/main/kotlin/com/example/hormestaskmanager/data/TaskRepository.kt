@@ -134,6 +134,22 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
     }
   }
 
+  /** Every task as it is stored, for a backup. */
+  internal suspend fun getAll(): List<TaskWithOccurrences> = dao.getAll()
+
+  /**
+   * Replaces every task with those in [backup], and brings them up to date. If that fails, the
+   * current tasks stay.
+   */
+  suspend fun restore(backup: Backup) {
+    database.withTransaction {
+      dao.deleteAll()
+      dao.insertTasks(backup.rows.map { it.task })
+      dao.insert(backup.rows.flatMap { it.occurrences })
+      reconcileAll()
+    }
+  }
+
   /**
    * Marks a task done, adds one to today's count for an X-times-a-day task, or adds today to the
    * week of an X-times-a-week task. Returns false if

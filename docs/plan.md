@@ -23,6 +23,9 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
   - Changing a task to or from it keeps all finished entries. A week that is cut short this way counts as what was done.
 - **Lowering today's count** (X times a day): a long press on today's count opens the same counter as for past days. The info screen has − and + buttons. A long press on the rest of the row still adds one.
 - **Progress history** (`ProgressHistory`): a tap on the progress above Today opens a month calendar with each day's percentage at the end of that day, and the averages of the last 7 and 30 days. The averages leave out today and days with nothing due. Nothing is stored: it is worked out from the tasks as they are now, so correcting a past day changes it and deleted tasks don't count.
+- **Manual backup** (`Backups`): the ⋮ menu in the title bar has "Back up now" and "Restore backup". Android doesn't let an app start its own Google backup, so this saves a file where the user picks, through the system file picker. No permission is needed.
+  - The file is a Room database with the app's schema, so the usual migrations open backups of older versions. A file from a newer version, a damaged one or any other file is refused.
+  - Restoring asks first, then replaces all tasks and history in one transaction and brings them up to date. If it fails, the current tasks stay.
 - **Section headings** are shaded bands, which separate the sections of a list.
 - **Progress on Today** stays visible above the list while scrolling.
 - **Sparkles** play once when marking a task done brings Today to 100%, on whichever page that happens. Not when the app is opened at 100%, not for single tasks, and not if animations are turned off on the phone.
