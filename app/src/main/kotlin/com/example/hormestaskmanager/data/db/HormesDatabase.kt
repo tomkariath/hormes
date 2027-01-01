@@ -11,8 +11,14 @@ import java.time.LocalDate
 
 /** Every version change needs a migration and a test in HormesDatabaseTest. */
 @Database(
-  entities = 
-    [TaskEntity::class, OccurrenceEntity::class, SkipEntity::class, SettingsEntity::class],
+  entities =
+    [
+      TaskEntity::class,
+      OccurrenceEntity::class,
+      SkipEntity::class,
+      SettingsEntity::class,
+      StepEntity::class,
+    ],
   version = HormesDatabase.VERSION,
   exportSchema = true,
 )
@@ -23,7 +29,7 @@ abstract class HormesDatabase : RoomDatabase() {
   abstract fun settingsDao(): SettingsDao
 
   companion object {
-    const val VERSION = 7
+    const val VERSION = 8
     const val NAME = "hormes.db"
 
     /**
@@ -88,6 +94,20 @@ abstract class HormesDatabase : RoomDatabase() {
         }
       }
 
+    /** For checklists. The existing tables stay the same. */
+    val MIGRATION_7_8 =
+      object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `steps` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+              "`taskId` INTEGER NOT NULL, `position` INTEGER NOT NULL, `text` TEXT NOT NULL, " +
+              "`tickedDay` INTEGER, `tickedCount` INTEGER, " +
+              "FOREIGN KEY(`taskId`) REFERENCES `tasks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+          )
+          db.execSQL("CREATE INDEX IF NOT EXISTS `index_steps_taskId` ON `steps` (`taskId`)")
+        }
+      }
+
     /** What the app needs to open a database of any earlier version. */
     val MIGRATIONS = 
       arrayOf(
@@ -97,6 +117,7 @@ abstract class HormesDatabase : RoomDatabase() {
         MIGRATION_4_5,
         MIGRATION_5_6,
         MIGRATION_6_7,
+        MIGRATION_7_8,
       )
   }
 }

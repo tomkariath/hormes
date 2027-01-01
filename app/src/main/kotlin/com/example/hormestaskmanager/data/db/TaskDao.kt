@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import com.example.hormestaskmanager.domain.TaskKind
+import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -72,4 +73,13 @@ interface TaskDao {
   @Update suspend fun update(skip: SkipEntity)
 
   @Delete suspend fun delete(skip: SkipEntity)
+
+  @Insert suspend fun insertSteps(steps: List<StepEntity>)
+
+  @Update suspend fun updateSteps(steps: List<StepEntity>)
+
+  @Delete suspend fun deleteSteps(steps: List<StepEntity>)
+
+  @Query("UPDATE steps SET tickedDay = :day, tickedCount = :count WHERE id = :id")
+  suspend fun setTicked(id: Long, day: LocalDate?, count: Int?)
 }

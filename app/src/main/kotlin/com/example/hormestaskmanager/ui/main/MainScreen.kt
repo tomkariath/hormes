@@ -66,6 +66,7 @@ import com.example.hormestaskmanager.ui.Sparkles
 import com.example.hormestaskmanager.ui.editor.TaskEditorSheet
 import com.example.hormestaskmanager.ui.formatter
 import com.example.hormestaskmanager.ui.goodtodo.GoodToDoPage
+import com.example.hormestaskmanager.ui.info.OneTimeInfoScreen
 import com.example.hormestaskmanager.ui.info.TaskInfoScreen
 import com.example.hormestaskmanager.ui.onetime.OneTimePage
 import com.example.hormestaskmanager.ui.search.SearchScreen
@@ -108,7 +109,7 @@ fun MainScreen(
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   var editing by rememberSaveable { mutableStateOf<Long?>(null) }
-  // The repeating task whose info screen is open.
+  // The task whose info screen is open.
   var viewing by rememberSaveable { mutableStateOf<Long?>(null) }
   var showingProgress by rememberSaveable { mutableStateOf(false) }
   var searching by rememberSaveable { mutableStateOf(false) }
@@ -171,7 +172,10 @@ fun MainScreen(
             if (message.required > 1) countMessage.format(message.title, message.done, message.required)
             else doneMessage.format(message.title)
           val result = snackbarHostState.showSnackbar(text, undo, duration = SnackbarDuration.Short)
-          if (result == SnackbarResult.ActionPerformed) viewModel.setDone(message.id, false)
+          if (result == SnackbarResult.ActionPerformed) {
+            if (message.stepId != null) viewModel.undoLastStep(message.id, message.stepId)
+            else viewModel.setDone(message.id, false)
+          }
         }
         is MainMessage.DayChanged -> {
           val name = dayTitle.format(message.title, dateFormatter.format(message.date))
@@ -210,14 +214,16 @@ fun MainScreen(
     }
   }
 
-  // One-time tasks have no history, so they go straight to the editor.
+  // One-time tasks have no history, so without steps to tick they go straight to the editor.
   val onTaskClick: (Long) -> Unit = { id ->
-    if (state?.findTask(id)?.kind == TaskKind.ONE_TIME) editing = id else viewing = id
+    val task = state?.findTask(id)
+    if (task?.kind == TaskKind.ONE_TIME && task.steps.isEmpty()) editing = id else viewing = id
   }
   val progressHistory = remember(state, showingProgress) {
     if (showingProgress) state?.progressHistory() else null
   }
   val info = remember(state, viewing) { viewing?.let { state?.findInfo(it) } }
+  val oneTime = viewing?.let { state?.findTask(it) }?.takeIf { it.kind == TaskKind.ONE_TIME }
   // Keeps the scroll position and sections of a list while a task is open.
   val screens = rememberSaveableStateHolder()
 
@@ -228,8 +234,19 @@ fun MainScreen(
         snackbarHostState = snackbarHostState,
         onDoneChange = { viewModel.setDone(info.item.task.id, it) },
         onDayEdit = { onDayEdit(info.item, it) },
+        onStepChange = { step, done -> viewModel.setStepDone(info.item.task.id, step.id, done) },
         onBringBack = { viewModel.bringBack(info.item.task.id) },
         onEdit = { editing = info.item.task.id },
+        onClose = { viewing = null },
+      )
+    } else if (oneTime != null) {
+      OneTimeInfoScreen(
+        task = oneTime,
+        today = state?.today ?: LocalDate.now(),
+        snackbarHostState = snackbarHostState,
+        onDoneChange = { viewModel.setDone(oneTime.id, it) },
+        onStepChange = { step, done -> viewModel.setStepDone(oneTime.id, step.id, done) },
+        onEdit = { editing = oneTime.id },
         onClose = { viewing = null },
       )
     } else if (progressHistory != null) {

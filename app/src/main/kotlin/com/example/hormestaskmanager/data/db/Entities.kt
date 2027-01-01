@@ -101,6 +101,30 @@ data class SkipEntity(
   val lastDay: LocalDate,
 )
 
+/** See [com.example.hormestaskmanager.domain.Step]. */
+@Entity(
+  tableName = "steps",
+  foreignKeys =
+    [
+      ForeignKey(
+        entity = TaskEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["taskId"],
+        onDelete = ForeignKey.CASCADE,
+      )
+    ],
+  indices = [Index("taskId")],
+)
+data class StepEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  val taskId: Long,
+  val position: Int,
+  val text: String,
+  /** The [com.example.hormestaskmanager.domain.Round] it was last ticked for. Both null if none. */
+  val tickedDay: LocalDate? = null,
+  val tickedCount: Int? = null,
+)
+
 /** The app's settings, in one row. Without the row, every setting has its default. */
 @Entity(tableName = "settings")
 data class SettingsEntity(@PrimaryKey val id: Int = 1, val appLock: Boolean)
@@ -110,4 +134,5 @@ data class TaskWithOccurrences(
   @Relation(parentColumn = "id", entityColumn = "taskId")
   val occurrences: List<OccurrenceEntity>,
   @Relation(parentColumn = "id", entityColumn = "taskId") val skips: List<SkipEntity>,
+  @Relation(parentColumn = "id", entityColumn = "taskId") val steps: List<StepEntity>,
 )

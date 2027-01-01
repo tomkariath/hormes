@@ -1,5 +1,6 @@
 package com.example.hormestaskmanager.ui.main
 
+import com.example.hormestaskmanager.domain.Checklist
 import com.example.hormestaskmanager.domain.DayCell
 import com.example.hormestaskmanager.domain.Occurrence
 import com.example.hormestaskmanager.domain.OccurrenceStatus
@@ -7,6 +8,7 @@ import com.example.hormestaskmanager.domain.ProgressHistory
 import com.example.hormestaskmanager.domain.RecentDays
 import com.example.hormestaskmanager.domain.Reconciler
 import com.example.hormestaskmanager.domain.RepeatRule
+import com.example.hormestaskmanager.domain.Round
 import com.example.hormestaskmanager.domain.ScoreCalculator
 import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.domain.TaskKind
@@ -32,6 +34,7 @@ data class RoutineItem(
   val nextDue: LocalDate?,
   /** Whether nothing is left to do today, or for an entry that was due earlier. */
   val done: Boolean,
+  val checklist: Checklist,
 )
 
 /** Good to Do items. They repeat like routines but are never part of Today. */
@@ -71,7 +74,7 @@ data class MainUiState(
 
   fun findTask(id: Long): Task? = find(id)?.task
 
-  /** Null for a one-time task, which has no info screen. */
+  /** Null for a one-time task, which has no history. */
   fun findInfo(id: Long): TaskInfo? = find(id)?.toTaskInfo(today)
 
   /** When a task in Today is due again if it is skipped for [days] days from today. */
@@ -152,7 +155,7 @@ internal val Task.createdOn: LocalDate
 /** Null if the task has no schedule. */
 internal fun TaskWithHistory.toRoutineItem(today: LocalDate): RoutineItem? {
   val rule = task.schedule?.rule ?: return null
-  val entry = occurrences.lastOrNull { it.isInToday(today) } ?: open ?: return null
+  val entry = shownEntry(today) ?: return null
   return RoutineItem(
     task = task,
     entry = entry,
@@ -167,5 +170,6 @@ internal fun TaskWithHistory.toRoutineItem(today: LocalDate): RoutineItem? {
       ),
     nextDue = nextDue(today),
     done = entry.isDoneFor(today),
+    checklist = Checklist(task.steps, Round.of(entry, today)),
   )
 }

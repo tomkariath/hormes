@@ -21,12 +21,14 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.hormestaskmanager.R
+import com.example.hormestaskmanager.domain.Checklist
+import com.example.hormestaskmanager.domain.Round
 import com.example.hormestaskmanager.domain.Task
 import java.time.LocalDate
 
 /**
  * A task that doesn't repeat: a checkbox, the title, and the due date on the right, followed by
- * [handle] if there is one. The title and date of an overdue task are red.
+ * [handle] if there is one. Below the title is how many steps are done. The title and date of an overdue task are red.
  */
 @Composable
 fun SimpleTaskRow(
@@ -68,6 +70,9 @@ fun SimpleTaskRow(
           },
       )
     },
+    supportingContent =
+      if (task.steps.isEmpty()) null
+      else ({ Text(stepCountText(Checklist(task.steps, Round.ONCE))) }),
     trailingContent =
       if (task.dueDate == null && handle == null) null
       else {

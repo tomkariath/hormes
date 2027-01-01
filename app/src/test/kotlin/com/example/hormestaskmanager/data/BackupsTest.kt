@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.hormestaskmanager.data.db.HormesDatabase
 import com.example.hormestaskmanager.domain.OccurrenceStatus
 import com.example.hormestaskmanager.domain.RepeatRule
+import com.example.hormestaskmanager.domain.StepDraft
 import com.example.hormestaskmanager.domain.TaskDraft
 import com.example.hormestaskmanager.domain.TaskKind
 import java.io.ByteArrayOutputStream
@@ -76,7 +77,8 @@ class BackupsTest {
     repository.complete(hike)
     val run = repository.create(TaskDraft(TaskKind.ROUTINE, "Run", rule = RepeatRule.Daily))
     repository.skip(run, 3)
-    repository.create(TaskDraft(TaskKind.GOOD_TO_DO, "Read", "Any book", rule = RepeatRule.Daily))
+    repository.create(TaskDraft(TaskKind.GOOD_TO_DO, "Read", "Any book", rule = RepeatRule.Daily, steps = STEPS))
+      .let { id -> repository.setStepDone(id, repository.getTask(id)!!.task.steps.first().id, true) }
     val post = repository.create(TaskDraft(TaskKind.ONE_TIME, "Post", null, day0, reminderMinute = 540))
     repository.reorder(listOf(post))
     repository.complete(post)
@@ -93,6 +95,8 @@ class BackupsTest {
     val backup = backups.read(file.inputStream())
     assertEquals(6, backup.taskCount)
     assertEquals(1, before.sumOf { it.skips.size })
+    assertEquals(2, before.sumOf { it.steps.size })
+    assertEquals(1, before.sumOf { row -> row.steps.count { it.tickedDay != null } })
     repository.restore(backup)
 
     assertEquals(before, repository.getAll())
@@ -196,5 +200,6 @@ class BackupsTest {
 
   private companion object {
     const val OLD = "old-backup.db"
+    val STEPS = listOf(StepDraft("Pick one"), StepDraft("Read a page"))
   }
 }

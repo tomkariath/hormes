@@ -2,9 +2,11 @@ package com.example.hormestaskmanager.data.db
 
 import com.example.hormestaskmanager.domain.Occurrence
 import com.example.hormestaskmanager.domain.RepeatRule
+import com.example.hormestaskmanager.domain.Round
 import com.example.hormestaskmanager.domain.Schedule
 import com.example.hormestaskmanager.domain.Skip
 import com.example.hormestaskmanager.domain.Span
+import com.example.hormestaskmanager.domain.Step
 import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.domain.TaskWithHistory
 import com.example.hormestaskmanager.domain.withSkips
@@ -16,13 +18,20 @@ import java.time.Month
 fun TaskWithOccurrences.toDomain(): TaskWithHistory {
   val skips = skips.map { Skip(it.firstDay, it.lastDay) }.sortedBy { it.firstDay }
   return TaskWithHistory(
-    task = task.toDomain(),
+    task = task.toDomain(steps.sortedBy { it.position }.map { it.toDomain() }),
     occurrences = occurrences.map { it.toDomain().withSkips(skips) }.sortedBy { it.dueDate },
     skips = skips,
   )
 }
 
-fun TaskEntity.toDomain() =
+fun StepEntity.toDomain() =
+  Step(
+    id = id,
+    text = text,
+    tickedFor = if (tickedDay == null) null else Round(tickedDay, tickedCount ?: 0),
+  )
+
+fun TaskEntity.toDomain(steps: List<Step> = emptyList()) =
   Task(
     id = id,
     kind = kind,
@@ -35,6 +44,7 @@ fun TaskEntity.toDomain() =
     reminderMinute = reminderMinute,
     schedule = rule?.toDomain(),
     position = position,
+    steps = steps,
   )
 
 fun OccurrenceEntity.toDomain() =

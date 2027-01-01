@@ -11,12 +11,12 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 - **Days and dates are optional** for every week, month, few months and year. With one, the task stays on the calendar. Without one (`AfterCompletion`), it is next due a week, month, X months or year after it was last done, like every X days. Stored with the same rule types and an empty day, so there is no schema change.
 - **Theme**: light or dark, following the phone. The title bar is black in both.
 - **Score fill**: the background of each repeating task is filled from the left as far as its score (last 7 entries). A new task has none.
-- **Under a repeating task's name** there is only this week's count (X times a week), or the next due date where that is shown. How often it repeats and its reminder time are visible when the task is opened.
+- **Under a repeating task's name** there is only this week's count (X times a week), how many steps are done, or the next due date where that is shown. How often it repeats and its reminder time are visible when the task is opened.
 - **Overdue tasks** have a red name in the lists, without a label. One-time tasks also show their due date in red. A screen reader still says "Overdue", and the info screen shows since when.
-- **Task info screen**: a tap on a repeating task shows its details, a button to mark it done today, its stats and a month calendar. An Edit button opens the editor, which is also where Delete is. One-time tasks have no history, so a tap opens the editor.
+- **Task info screen**: a tap on a repeating task shows its details, a button to mark it done today, its stats and a month calendar. An Edit button opens the editor, which is also where Delete is. One-time tasks have no history, so a tap opens the editor, unless they have a checklist.
 - **Stats** (`TaskStats`): score, current and best streak, times done and times missed. A streak counts due dates in a row. A late completion keeps it, and X times a day needs the full count. An entry that is overdue but still open doesn't end it yet. Times done counts every completion.
 - **History calendar**: one month at a time, back to when the task was added. Days before that are blank unless they were filled in from the list, and can't be changed there. A long press on any later past day changes it.
-- **Own order of one-time tasks**: on the One-time page, a drag handle moves an open task among those with the same due date, or among those without one. Due dates still come first, so an overdue task can't get buried. New tasks, and tasks whose date changes, go last in their group. Today doesn't use this order.
+- **Own order of one-time tasks**: on the One-time page, a drag handle moves an open task among those with the same due date, or among those without one. Due dates still come first, so an overdue task can't get buried. A touch on the handle, or a long press anywhere on the row, picks the task up: it tilts by 2°, shrinks a little and gets a shadow, and tasks it can't trade places with fade. When let go, it glides into its place. New tasks, and tasks whose date changes, go last in their group. Today doesn't use this order.
 - **X times a week** (`TimesPerWeek`): done on X different days, at most once a day. A week runs from Sunday to Saturday and has one entry, due from its first day. The task is on Today every day until the target is reached, and in "Done today" on a day it was done. More days than needed can be added from search or the calendar. The row says "This week: 1 of 3".
   - A first week that starts late asks for no more days than it has left. A week that ends short scores as a fraction and ends the streak, which counts weeks. A week with nothing done is missed.
   - Its days are marked done or not due, never missed. Reminders come daily until the target is reached.
@@ -42,6 +42,10 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
   - While it is on, reminders have a version without the task's name for the phone's lock screen. Android only uses it if the phone is set to hide sensitive notifications there, and an app can't force that.
   - The picture in the list of recent apps is hidden. Before Android 13 that also blocks screenshots.
   - It only guards the screen: the database and backup files aren't encrypted. The setting isn't part of a backup file.
+- **Checklist in a task** (`Step`, `Round`, `Checklist`): any task can have steps, added in the editor. The lists show only a count, "2 of 4 steps". They are ticked on the info screen, so a tap on a one-time task with steps opens one too, instead of the editor.
+  - Ticking the last step marks the task done, and unticking one then takes that back. A task can also be marked done with steps left. Steps don't count in the progress or score.
+  - A tick is stored with what it was for (`Round`): the due date, the day for X times a week or month, and also the count for X times a day. So a repeating task's ticks clear by themselves, an overdue task keeps them, and taking back a completion brings them back.
+  - Steps can't be ticked before the task is due.
 - **Section headings** are shaded bands, which separate the sections of a list.
 - **Progress on Today** stays visible above the list while scrolling.
 - **Sparkles** play once when marking a task done brings Today to 100%, on whichever page that happens. Not when the app is opened at 100%, not for single tasks, and not if animations are turned off on the phone.
@@ -71,7 +75,7 @@ Hormes is an offline Android app for daily routines and tasks. It runs in portra
 
 Not added: WorkManager, Hilt, desugaring, any networking. The pager (`HorizontalPager`) is already part of Compose foundation.
 
-## Data model (Room, schema v7, `exportSchema = true` → `app/schemas/`)
+## Data model (Room, schema v8, `exportSchema = true` → `app/schemas/`)
 
 ### `tasks`
 | column | type | notes |
@@ -112,6 +116,15 @@ The rule columns are stored through `@Embedded(prefix = "rule_") RepeatRuleEntit
 | id | Long PK | |
 | taskId | Long FK → tasks, CASCADE | indexed |
 | firstDay, lastDay | Long (epochDay) | both included |
+
+### `steps`: the checklists
+| column | type | notes |
+|---|---|---|
+| id | Long PK autoinc | |
+| taskId | Long FK → tasks, cascade | indexed |
+| position | Int | |
+| text | TEXT | |
+| tickedDay / tickedCount | Long? epochDay / Int? | the round it was last ticked for; both null = never |
 
 ### `settings`: one row, or none while everything has its default
 | column | type | notes |
@@ -171,8 +184,6 @@ One alarm per task, set for the next time it is due and still undone. Use `setEx
   *To decide:* whether tasks can be marked done from the widget or a tap only opens the app (widgets have no long press of their own); what it shows (suggested: the open tasks and the progress, without the day columns); which sizes; and whether to add the Jetpack Glance library, which needs approval, or use Android's built-in RemoteViews.
 - **Weekly auto-backup.** Save a backup file every week without being asked, in the same format as "Back up now".
   *To decide:* where the files go (suggested: a folder the user picks once), how many old ones to keep, and how a failed backup is shown. The exact time doesn't matter, so WorkManager suits this better than AlarmManager, but it is a new dependency and needs approval.
-- **Checklist in a task.** Smaller steps inside a task that can be ticked off one by one.
-  *To decide:* whether ticking the last step marks the task done; whether steps count towards the progress and score; and whether a repeating task's steps are cleared for each due date. Needs a schema change, so a migration and a test. Backups have to include the steps.
 - **Smaller, faster release.** Turn on R8 code and resource shrinking for the release build, where `isMinifyEnabled` is `false` today. Compare the APK size and start time before and after, and test the release build itself, including reminders, backup and restore.
 - **Automated checks on each push.** A GitHub Actions workflow that runs `./gradlew assembleDebug testDebugUnitTest lintDebug`. The repo has no workflows yet. It doesn't need the release key.
 

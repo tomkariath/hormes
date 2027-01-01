@@ -1,6 +1,5 @@
 package com.example.hormestaskmanager.ui.onetime
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,13 +7,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import com.example.hormestaskmanager.R
 import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.ui.EmptyMessage
@@ -25,7 +21,7 @@ import com.example.hormestaskmanager.ui.main.MainUiState
 
 /**
  * Every one-time task: the open ones, then the completed ones. Open tasks with the same due date, or
- * without one, can be dragged into another order.
+ * without one, can be dragged into another order, by the handle or after a long press.
  */
 @Composable
 fun OneTimePage(
@@ -80,17 +76,10 @@ fun OneTimePage(
       }
       if (Section.ONE_TIME_NOT_COMPLETED !in collapsed) {
         items(open, key = { it.id }) { task ->
-          val dragged = task.id == reorder.draggedId
-          row(
-            task,
-            if (dragged) {
-              Modifier.zIndex(1f)
-                .graphicsLayer { translationY = reorder.translation() }
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            } else {
-              Modifier.animateItem()
-            },
-          )
+          // A loose row is placed by the finger, or on its way back from it.
+          val place = if (reorder.isLoose(task.id)) Modifier else Modifier.animateItem()
+          val hold = if (task in movable) Modifier.liftOnLongPress(task.id, reorder) else Modifier
+          row(task, place.then(hold).liftLook(task.id, reorder))
         }
       }
     }
@@ -105,7 +94,9 @@ fun OneTimePage(
         )
       }
       if (Section.ONE_TIME_COMPLETED !in collapsed) {
-        items(state.completedOneTime, key = { it.id }) { row(it, Modifier.animateItem()) }
+        items(state.completedOneTime, key = { it.id }) {
+          row(it, Modifier.animateItem().liftLook(it.id, reorder))
+        }
       }
     }
   }

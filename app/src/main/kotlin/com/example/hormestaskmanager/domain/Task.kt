@@ -32,6 +32,8 @@ data class Task(
    * one. Null if it wasn't moved, and then it comes after those that were.
    */
   val position: Int? = null,
+  /** The checklist, in order. Empty if the task has none. */
+  val steps: List<Step> = emptyList(),
 )
 
 /** A task and its occurrences, oldest first. */
@@ -42,6 +44,10 @@ data class TaskWithHistory(
 ) {
   val open: Occurrence?
     get() = occurrences.firstOrNull { it.status == OccurrenceStatus.OPEN }
+
+  /** The entry to show: the one that is due or was completed today, or else the next one. */
+  fun shownEntry(today: LocalDate): Occurrence? =
+    occurrences.lastOrNull { it.isInToday(today) } ?: open
 
   fun isSkippedOn(date: LocalDate): Boolean = skips.any { date in it }
 
@@ -61,6 +67,8 @@ data class TaskDraft(
   val reminderMinute: Int? = null,
   /** The anchor of [RepeatRule.EveryNMonths] is replaced by the start date when it is saved. */
   val rule: RepeatRule? = null,
+  /** In order. Steps with a blank text are left out when it is saved. */
+  val steps: List<StepDraft> = emptyList(),
 ) {
   init {
     require(title.isNotBlank()) { "title must not be blank" }

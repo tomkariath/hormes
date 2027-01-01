@@ -3,6 +3,7 @@ package com.example.hormestaskmanager.ui.info
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,10 +34,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.hormestaskmanager.R
+import com.example.hormestaskmanager.domain.Checklist
 import com.example.hormestaskmanager.domain.DayCell
 import com.example.hormestaskmanager.domain.RepeatRule
+import com.example.hormestaskmanager.domain.Round
+import com.example.hormestaskmanager.domain.Step
+import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.domain.TaskKind
 import com.example.hormestaskmanager.domain.TaskStats
+import com.example.hormestaskmanager.ui.ChecklistSection
 import com.example.hormestaskmanager.ui.FittingText
 import com.example.hormestaskmanager.ui.dateText
 import com.example.hormestaskmanager.ui.ruleText
@@ -44,30 +50,113 @@ import com.example.hormestaskmanager.ui.theme.onTitleBar
 import com.example.hormestaskmanager.ui.theme.titleBar
 import com.example.hormestaskmanager.ui.timeText
 import com.example.hormestaskmanager.ui.spanCountText
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
-/** The details, stats and history of a repeating task. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** The details, checklist, stats and history of a repeating task. */
 @Composable
 fun TaskInfoScreen(
   info: TaskInfo,
   snackbarHostState: SnackbarHostState,
   onDoneChange: (Boolean) -> Unit,
   onDayEdit: (DayCell) -> Unit,
+  onStepChange: (Step, Boolean) -> Unit,
   onBringBack: () -> Unit,
   onEdit: () -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  BackHandler(onBack = onClose)
   val kind =
     if (info.item.task.kind == TaskKind.GOOD_TO_DO) R.string.tab_good_to_do
     else R.string.kind_routine
+  InfoScaffold(stringResource(kind), snackbarHostState, onEdit, onClose, modifier) {
+    Details(info)
+    if (info.item.checklist.steps.isNotEmpty()) {
+      ChecklistSection(
+        checklist = info.item.checklist,
+        enabled = info.item.entry.dueDate <= info.today,
+        onStepChange = onStepChange,
+      )
+    }
+    TodayButtons(info, onDoneChange)
+    if (info.skippedThrough != null) {
+      OutlinedButton(onClick = onBringBack, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.bring_back))
+      }
+    }
+    Stats(info.stats)
+    HistoryCalendar(info, onDayEdit)
+  }
+}
+
+/** The details and checklist of a one-time task. */
+@Composable
+fun OneTimeInfoScreen(
+  task: Task,
+  today: LocalDate,
+  snackbarHostState: SnackbarHostState,
+  onDoneChange: (Boolean) -> Unit,
+  onStepChange: (Step, Boolean) -> Unit,
+  onEdit: () -> Unit,
+  onClose: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val variant = MaterialTheme.colorScheme.onSurfaceVariant
+  val done = task.completedAt != null
+  InfoScaffold(stringResource(R.string.tab_one_time), snackbarHostState, onEdit, onClose, modifier) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Text(task.title, style = MaterialTheme.typography.headlineSmall)
+      if (task.notes != null) Text(task.notes, style = MaterialTheme.typography.bodyLarge)
+      if (task.dueDate != null) {
+        val date = dateText(task.dueDate, today)
+        if (!done && task.dueDate < today) {
+          Text(
+            text = stringResource(R.string.due_overdue, date),
+            color = MaterialTheme.colorScheme.error,
+          )
+        } else {
+          Text(stringResource(R.string.due_on, date), color = variant)
+        }
+      }
+      if (task.reminderMinute != null) {
+        Text(stringResource(R.string.reminder_at, timeText(task.reminderMinute)), color = variant)
+      }
+      if (task.completedOn != null) {
+        Text(stringResource(R.string.done_on, dateText(task.completedOn, today)), color = variant)
+      }
+    }
+    if (task.steps.isNotEmpty()) {
+      ChecklistSection(Checklist(task.steps, Round.ONCE), enabled = true, onStepChange)
+    }
+    if (done) {
+      OutlinedButton(onClick = { onDoneChange(false) }, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.mark_not_done))
+      }
+    } else {
+      Button(onClick = { onDoneChange(true) }, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.mark_done))
+      }
+    }
+  }
+}
+
+/** The title bar with Edit, above [content] that scrolls. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InfoScaffold(
+  title: String,
+  snackbarHostState: SnackbarHostState,
+  onEdit: () -> Unit,
+  onClose: () -> Unit,
+  modifier: Modifier = Modifier,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  BackHandler(onBack = onClose)
   Scaffold(
     modifier = modifier,
     topBar = {
       TopAppBar(
-        title = { Text(stringResource(kind)) },
+        title = { Text(title) },
         navigationIcon = {
           IconButton(onClick = onClose) {
             Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
@@ -98,17 +187,8 @@ fun TaskInfoScreen(
           .verticalScroll(rememberScrollState())
           .padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(24.dp),
-    ) {
-      Details(info)
-      TodayButtons(info, onDoneChange)
-      if (info.skippedThrough != null) {
-        OutlinedButton(onClick = onBringBack, modifier = Modifier.fillMaxWidth()) {
-          Text(stringResource(R.string.bring_back))
-        }
-      }
-      Stats(info.stats)
-      HistoryCalendar(info, onDayEdit)
-    }
+      content = content,
+    )
   }
 }
 

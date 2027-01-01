@@ -152,6 +152,18 @@
     <string name="count_less">One less</string>
     <string name="count_more">One more</string>
 
+    <string name="checklist">Checklist</string>
+    <plurals name="step_count">
+        <item quantity="one">%1$d of %2$d step</item>
+        <item quantity="other">%1$d of %2$d steps</item>
+    </plurals>
+    <string name="add_step">Add step</string>
+    <string name="step_number">Step %1$d</string>
+    <string name="remove_step">Remove step %1$d</string>
+    <string name="due_on">Due: %1$s</string>
+    <string name="done_on">Done: %1$s</string>
+    <string name="mark_not_done">Mark not done</string>
+
     <string name="skip">Won’t do</string>
     <string name="skip_title">Won’t do “%1$s”</string>
     <plurals name="skip_days">

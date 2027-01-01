@@ -96,6 +96,13 @@ fun RoutineRow(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
+      if (item.checklist.steps.isNotEmpty()) {
+        Text(
+          text = stepCountText(item.checklist),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
       if (showNextDue && item.nextDue != null) {
         Text(
           text = stringResource(R.string.next_due, dateText(item.nextDue, today)),

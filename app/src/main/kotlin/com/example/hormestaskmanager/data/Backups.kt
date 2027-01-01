@@ -49,6 +49,7 @@ class Backups(private val context: Context, private val repository: TaskReposito
         database.taskDao().insertTasks(rows.map { it.task })
         database.taskDao().insert(rows.flatMap { it.occurrences })
         database.taskDao().insertSkips(rows.flatMap { it.skips })
+        database.taskDao().insertSteps(rows.flatMap { it.steps })
       }
     }
     open().use { output -> file.inputStream().use { it.copyTo(output) } }

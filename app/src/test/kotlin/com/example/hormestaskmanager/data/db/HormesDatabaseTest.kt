@@ -227,6 +227,29 @@ class HormesDatabaseTest {
   }
 
   @Test
+  fun migration7To8_changesNoExistingValue_andAddsEmptySteps() {
+    val tables = listOf("tasks", "occurrences", "skips", "settings")
+    val before: List<List<Map<String, String?>>>
+    helper.createDatabase(DB, 7).use { db ->
+      db.execSQL(
+        "INSERT INTO tasks (id, kind, title, createdAt, rule_type, rule_interval, rule_weekdays, " +
+          "rule_anchorDate) VALUES (1, 'ROUTINE', 'Gym', 1000, 'DAILY', 1, 0, 20000)"
+      )
+      db.execSQL(
+        "INSERT INTO occurrences (taskId, dueDate, status, doneCount, requiredCount) VALUES " +
+          "(1, 20000, 'SKIPPED', 0, 1), (1, 20001, 'OPEN', 0, 1)"
+      )
+      db.execSQL("INSERT INTO skips (taskId, firstDay, lastDay) VALUES (1, 20000, 20000)")
+      db.execSQL("INSERT INTO settings (id, appLock) VALUES (1, 1)")
+      before = tables.map { dump(db, it) }
+    }
+    helper.runMigrationsAndValidate(DB, 8, true, HormesDatabase.MIGRATION_7_8).use { db ->
+      assertEquals(before, tables.map { dump(db, it) })
+      assertEquals(emptyList<Map<String, String?>>(), dump(db, "steps"))
+    }
+  }
+
+  @Test
   fun timesPerMonthEntry_survivesTheRoundTrip() {
     val first = LocalDate.parse("2027-01-01")
     val none = Occurrence(first, span = Span.MONTH)

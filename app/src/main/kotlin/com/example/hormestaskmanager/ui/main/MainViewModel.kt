@@ -46,8 +46,14 @@ sealed interface MainMessage {
   data class Deleted(val task: DeletedTask) : MainMessage
 
   /** A repeating task was marked done, or its count went up. Undo with [MainViewModel.setDone]. */
-  data class Completed(val id: Long, val title: String, val done: Int, val required: Int) :
-    MainMessage
+  data class Completed(
+    val id: Long,
+    val title: String,
+    val done: Int,
+    val required: Int,
+    /** The last step, if ticking that did it. Then undo with [MainViewModel.undoLastStep]. */
+    val stepId: Long? = null,
+  ) : MainMessage
 
   /** A past day was changed. Can be undone with [MainViewModel.restore]. */
   data class DayChanged(
@@ -181,14 +187,41 @@ class MainViewModel(
       if (completed) celebrate(saved.task.kind, before)
       if (saved.task.schedule == null) return@launch
       if (completed) {
-        val entry = saved.occurrences.last { it.isInToday(today.value) }
-        messageChannel.send(
-          MainMessage.Completed(id, saved.task.title, entry.doneCount, entry.requiredCount)
-        )
+        announceCompleted(saved)
       } else {
         saved.nextDue(today.value)?.let { messageChannel.send(MainMessage.NotDueYet(it)) }
       }
     }
+  }
+
+  private suspend fun announceCompleted(saved: TaskWithHistory, stepId: Long? = null) {
+    val entry = saved.occurrences.last { it.isInToday(today.value) }
+    messageChannel.send(
+      MainMessage.Completed(
+        saved.task.id,
+        saved.task.title,
+        entry.doneCount,
+        entry.requiredCount,
+        stepId,
+      )
+    )
+  }
+
+  /** Ticks or unticks a step. Ticking the last one also marks the task done. */
+  fun setStepDone(id: Long, stepId: Long, done: Boolean) {
+    refreshToday()
+    viewModelScope.launch {
+      val before = progress()
+      if (!repository.setStepDone(id, stepId, done)) return@launch
+      val saved = repository.getTask(id) ?: return@launch
+      celebrate(saved.task.kind, before)
+      if (saved.task.schedule != null) announceCompleted(saved, stepId)
+    }
+  }
+
+  fun undoLastStep(id: Long, stepId: Long) {
+    refreshToday()
+    viewModelScope.launch { repository.undoLastStep(id, stepId) }
   }
 
   /**

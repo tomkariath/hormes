@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.hormestaskmanager.R
+import com.example.hormestaskmanager.domain.StepDraft
 import com.example.hormestaskmanager.domain.Task
 import com.example.hormestaskmanager.domain.TaskDraft
 import com.example.hormestaskmanager.domain.TaskKind
@@ -136,6 +137,9 @@ private fun TaskEditor(
   var ruleForm by rememberSaveable {
     mutableStateOf(RuleForm.from(task?.schedule?.rule))
   }
+  var steps by rememberSaveable {
+    mutableStateOf(task?.steps.orEmpty().mapIndexed { key, step -> StepField(key, step.text, step.id) })
+  }
   var startDate by rememberSaveable { mutableStateOf(today) }
   var pickingStart by rememberSaveable { mutableStateOf(false) }
   var pickingDate by rememberSaveable { mutableStateOf(false) }
@@ -189,6 +193,7 @@ private fun TaskEditor(
       keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
       modifier = Modifier.fillMaxWidth(),
     )
+    StepFields(steps, onChange = { steps = it })
     if (repeats) {
       RulePicker(ruleForm, onChange = { ruleForm = it })
       // Editing the rule of an existing task always counts from today.
@@ -243,7 +248,8 @@ private fun TaskEditor(
         enabled = title.isNotBlank() && (!repeats || rule != null),
         onClick = {
           val reminderMinute = reminder.takeIf { canRemind }
-          onSave(TaskDraft(kind, title, notes, due, reminderMinute, rule), startDate)
+          val stepDrafts = steps.map { StepDraft(it.text, it.id) }
+          onSave(TaskDraft(kind, title, notes, due, reminderMinute, rule, stepDrafts), startDate)
         },
       ) {
         Text(stringResource(R.string.save))

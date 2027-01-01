@@ -12,6 +12,7 @@ import androidx.compose.ui.test.SemanticsMatcher.Companion.expectValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -35,6 +37,7 @@ import com.example.hormestaskmanager.data.Backups
 import com.example.hormestaskmanager.data.TaskRepository
 import com.example.hormestaskmanager.data.db.HormesDatabase
 import com.example.hormestaskmanager.domain.RepeatRule
+import com.example.hormestaskmanager.domain.StepDraft
 import com.example.hormestaskmanager.domain.TaskDraft
 import com.example.hormestaskmanager.domain.TaskKind
 import java.io.File
@@ -163,6 +166,59 @@ class MainScreenTest {
     rule.onNodeWithText("Bring back today").performClick()
     rule.waitUntilDoesNotExist(hasText("Bring back today"), 5_000)
     rule.onNodeWithText("Mark done").assertIsEnabled()
+  }
+
+  @Test
+  fun checklist_isAddedInTheEditor_andTheLastStepMarksTheTaskDone() {
+    waitForText("Nothing due today")
+    rule.onNodeWithContentDescription("Add task").performClick()
+    rule.onNodeWithText("Title").performTextInput("Morning")
+    rule.onNodeWithText("Add step").performScrollTo().performClick()
+    rule.onNodeWithText("Step 1").performTextInput("Make bed")
+    // Enter adds the next one.
+    rule.onNodeWithText("Step 1").performImeAction()
+    waitForText("Step 2")
+    rule.onNodeWithText("Step 2").performTextInput("Stretch")
+    rule.onNodeWithText("Save").performScrollTo().performClick()
+    waitForText("0 of 2 steps")
+
+    rule.onNodeWithText("Morning").performClick()
+    waitForText("Make bed")
+    rule.onNodeWithText("Make bed").performClick()
+    waitForText("1 of 2 steps")
+    rule.onNodeWithText("Mark done").assertExists()
+    rule.onNodeWithText("Stretch").performClick()
+    waitForText("Morning: done")
+    waitForText("Undo today")
+    rule.onNodeWithText("Undo").performClick()
+    waitForText("1 of 2 steps")
+    rule.onNodeWithText("Mark done").assertExists()
+  }
+
+  @Test
+  fun oneTimeTaskWithSteps_opensItsChecklist() {
+    runBlocking {
+      val steps = listOf(StepDraft("Buy stamp"), StepDraft("Post it"))
+      repository.create(
+        TaskDraft(TaskKind.ONE_TIME, "Letter", dueDate = LocalDate.now(clock), steps = steps)
+      )
+    }
+    waitForText("0 of 2 steps")
+    rule.onNodeWithText("Letter").performClick()
+    waitForText("Buy stamp")
+    rule.onNodeWithText("Buy stamp").performClick()
+    waitForText("1 of 2 steps")
+    rule.onNodeWithText("Post it").performClick()
+    waitForText("Mark not done")
+    rule.onNodeWithText("Post it").performClick()
+    waitForText("Mark done")
+    rule.onNodeWithText("Edit").performClick()
+    rule.onNodeWithContentDescription("Remove step 1").performScrollTo().performClick()
+    rule.onNodeWithText("Save").performScrollTo().performClick()
+    waitForText("0 of 1 step")
+    rule.onNodeWithText("Buy stamp").assertDoesNotExist()
+    rule.onNodeWithContentDescription("Back").performClick()
+    waitForText("0% done today")
   }
 
   @Test
@@ -643,6 +699,41 @@ class MainScreenTest {
     assertEquals(listOf("Move down"), actions.map { it.label })
     rule.runOnUiThread { actions.single().action() }
     waitForOrder("Dated", "Idea B", "Idea A", "Idea C")
+  }
+
+  @Test
+  fun oneTimeTask_longPressedAnywhere_canBeDragged_andATouchAloneChangesNothing() {
+    val ids = runBlocking {
+      listOf("A", "B", "C").map { repository.create(TaskDraft(TaskKind.ONE_TIME, "Idea $it")) }
+    }
+    fun top(title: String) = rule.onNodeWithText(title).fetchSemanticsNode().positionInRoot.y
+    fun positions() = runBlocking { ids.map { repository.getTask(it)!!.task.position } }
+    rule.onNodeWithText("One-time").performClick()
+    waitForText("Idea C")
+    val row = top("Idea B") - top("Idea A")
+
+    rule.onNodeWithContentDescription("Move Idea A").performTouchInput { click() }
+    rule.onNodeWithText("Idea A").performTouchInput { longClick() }
+    // The checkbox isn't ticked by a long press either.
+    rule.onNodeWithContentDescription("Idea A").performTouchInput { longClick() }
+    rule.waitForIdle()
+    rule.onNodeWithText("Edit task").assertDoesNotExist()
+    rule.onNodeWithText("Completed (1)").assertDoesNotExist()
+    assertEquals(listOf(null, null, null), positions())
+
+    rule.onNodeWithText("Idea A").performTouchInput {
+      down(center)
+      advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+      repeat(20) { moveBy(Offset(0f, row * 3 / 20)) }
+      up()
+    }
+    rule.waitUntil(5_000) { positions() == listOf(2, 0, 1) }
+    rule.waitUntil(5_000) { top("Idea B") < top("Idea C") && top("Idea C") < top("Idea A") }
+    rule.onNodeWithText("Edit task").assertDoesNotExist()
+
+    // A tap still opens it.
+    rule.onNodeWithText("Idea A").performClick()
+    waitForText("Edit task")
   }
 
   @Test

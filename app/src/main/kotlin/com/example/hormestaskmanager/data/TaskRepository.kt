@@ -4,16 +4,19 @@ import androidx.room.withTransaction
 import com.example.hormestaskmanager.data.db.HormesDatabase
 import com.example.hormestaskmanager.data.db.OccurrenceEntity
 import com.example.hormestaskmanager.data.db.SkipEntity
+import com.example.hormestaskmanager.data.db.StepEntity
 import com.example.hormestaskmanager.data.db.TaskEntity
 import com.example.hormestaskmanager.data.db.TaskWithOccurrences
 import com.example.hormestaskmanager.data.db.toDomain
 import com.example.hormestaskmanager.data.db.toEntity
 import com.example.hormestaskmanager.domain.Change
+import com.example.hormestaskmanager.domain.Checklist
 import com.example.hormestaskmanager.domain.DayEditor
 import com.example.hormestaskmanager.domain.Occurrence
 import com.example.hormestaskmanager.domain.OccurrenceStatus
 import com.example.hormestaskmanager.domain.Reconciler
 import com.example.hormestaskmanager.domain.RepeatRule
+import com.example.hormestaskmanager.domain.Round
 import com.example.hormestaskmanager.domain.Schedule
 import com.example.hormestaskmanager.domain.TaskDraft
 import com.example.hormestaskmanager.domain.TaskKind
@@ -73,6 +76,7 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
             rule = draft.rule?.startingOn(startDate)?.toEntity(),
           )
         )
+      saveSteps(id, emptyList(), draft)
       reconcile(id)
       id
     }
@@ -108,6 +112,7 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
           position = row.task.position.takeIf { draft.dueDate == row.task.dueDate },
         )
       )
+      saveSteps(id, row.steps, draft)
       if (newSchedule != null && newSchedule != oldSchedule) {
         endSkip(id)
         val occurrences = requireTask(id).toDomain().occurrences
@@ -115,6 +120,23 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
       }
       reconcile(id)
     }
+  }
+
+  /** Replaces the steps [before] with those in [draft]. A step that stays keeps its tick. */
+  private suspend fun saveSteps(taskId: Long, before: List<StepEntity>, draft: TaskDraft) {
+    val old = before.associateBy { it.id }
+    val (kept, new) =
+      draft.steps
+        .filter { it.text.isNotBlank() }
+        .mapIndexed { position, step ->
+          val row = old[step.id] ?: StepEntity(taskId = taskId, position = position, text = "")
+          row.copy(position = position, text = step.text.trim())
+        }
+        .partition { it.id != 0L }
+    val keptIds = kept.map { it.id }.toSet()
+    dao.deleteSteps(before.filter { it.id !in keptIds })
+    dao.updateSteps(kept)
+    dao.insertSteps(new)
   }
 
   /** Puts one-time tasks that share a due date, or have none, in the order of [ids]. */
@@ -138,6 +160,7 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
       dao.insert(deleted.row.task)
       dao.insert(deleted.row.occurrences)
       dao.insertSkips(deleted.row.skips)
+      dao.insertSteps(deleted.row.steps)
       reconcile(deleted.row.task.id)
     }
   }
@@ -155,6 +178,7 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
       dao.insertTasks(backup.rows.map { it.task })
       dao.insert(backup.rows.flatMap { it.occurrences })
       dao.insertSkips(backup.rows.flatMap { it.skips })
+      dao.insertSteps(backup.rows.flatMap { it.steps })
       reconcileAll()
     }
   }
@@ -235,6 +259,41 @@ class TaskRepository(private val database: HormesDatabase, private val clock: Cl
       reconcile(id)
       true
     }
+
+  /**
+   * Ticks a step of a task, or unticks it. Ticking the last one also completes the task, and
+   * unticking one when all are ticked takes that back. Does nothing if the task isn't due yet.
+   * Returns whether the task was completed.
+   */
+  suspend fun setStepDone(id: Long, stepId: Long, done: Boolean): Boolean =
+    database.withTransaction {
+      reconcile(id)
+      val history = requireTask(id).toDomain()
+      val today = today()
+      val entry = history.shownEntry(today)
+      if (entry != null && entry.dueDate > today) return@withTransaction false
+      val checklist = Checklist(history.task.steps, Round.of(entry, today))
+      val step = checklist.steps.firstOrNull { it.id == stepId } ?: return@withTransaction false
+      if (checklist.isTicked(step) == done) return@withTransaction false
+
+      dao.setTicked(stepId, checklist.round.day.takeIf { done }, checklist.round.count.takeIf { done })
+      val taskDone = entry?.isDoneFor(today) ?: (history.task.completedAt != null)
+      if (!done) {
+        if (taskDone && checklist.allTicked) undoComplete(id)
+        return@withTransaction false
+      }
+      val last = checklist.steps.all { it.id == stepId || checklist.isTicked(it) }
+      last && !taskDone && complete(id)
+    }
+
+  /** Takes back the completion that ticking the last step, [stepId], led to, and unticks it. */
+  suspend fun undoLastStep(id: Long, stepId: Long) {
+    database.withTransaction {
+      // First, because this brings back the ticks of an X-times-a-day task.
+      undoComplete(id)
+      setStepDone(id, stepId, false)
+    }
+  }
 
   /**
    * "Won't do": takes a task out of Today for [days] days, of which today is the first. A repeating
